@@ -16,8 +16,19 @@
  * specific language governing permissions and limitations
  * under the License.
  */
-Client {
-  org.apache.zookeeper.server.auth.DigestLoginModule required
-  username="${anonymousUser}"
-  password="${anonymousKey}";
-};
+package org.apache.syncope.core.flowable.support;
+
+import java.util.Map;
+import org.flowable.engine.impl.el.ProcessExpressionManager;
+
+/**
+ * {@link ProcessExpressionManager} which installs {@link SandboxingBeanELResolver}, so that arbitrary method
+ * invocation via UEL is prevented at runtime.
+ */
+public class SandboxedProcessExpressionManager extends ProcessExpressionManager {
+
+    public SandboxedProcessExpressionManager(final Map<Object, Object> beans) {
+        super(beans);
+        setBeanResolver(new SandboxingBeanELResolver());
+    }
+}

@@ -18,25 +18,18 @@
  */
 package org.apache.syncope.core.spring.security;
 
-import com.fasterxml.jackson.core.type.TypeReference;
 import com.nimbusds.jose.JOSEException;
 import com.nimbusds.jose.JWSAlgorithm;
 import com.nimbusds.jose.JWSHeader;
 import com.nimbusds.jose.jca.JCAContext;
 import com.nimbusds.jose.util.Base64URL;
 import com.nimbusds.jwt.JWTClaimsSet;
-import java.util.HashSet;
 import java.util.Optional;
 import java.util.Set;
-import org.apache.syncope.common.lib.types.CipherAlgorithm;
-import org.apache.syncope.core.persistence.api.EncryptorManager;
 import org.apache.syncope.core.persistence.api.dao.AccessTokenDAO;
 import org.apache.syncope.core.persistence.api.dao.UserDAO;
 import org.apache.syncope.core.persistence.api.entity.AccessToken;
-import org.apache.syncope.core.provisioning.api.serialization.POJOHelper;
 import org.apache.syncope.core.spring.security.jws.AccessTokenJWSVerifier;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.security.authentication.AuthenticationCredentialsNotFoundException;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -45,11 +38,7 @@ import org.springframework.transaction.annotation.Transactional;
  */
 public class SyncopeJWTSSOProvider implements JWTSSOProvider {
 
-    protected static final Logger LOG = LoggerFactory.getLogger(SyncopeJWTSSOProvider.class);
-
     protected final SecurityProperties securityProperties;
-
-    protected final EncryptorManager encryptorManager;
 
     protected final AccessTokenJWSVerifier delegate;
 
@@ -57,18 +46,24 @@ public class SyncopeJWTSSOProvider implements JWTSSOProvider {
 
     protected final AccessTokenDAO accessTokenDAO;
 
+    protected final AccessTokenManager accessTokenManager;
+
+    protected final AuthDataAccessor authDataAccessor;
+
     public SyncopeJWTSSOProvider(
             final SecurityProperties securityProperties,
-            final EncryptorManager encryptorManager,
             final AccessTokenJWSVerifier delegate,
             final UserDAO userDAO,
-            final AccessTokenDAO accessTokenDAO) {
+            final AccessTokenDAO accessTokenDAO,
+            final AccessTokenManager accessTokenManager,
+            final AuthDataAccessor authDataAccessorProvider) {
 
         this.securityProperties = securityProperties;
-        this.encryptorManager = encryptorManager;
         this.delegate = delegate;
         this.userDAO = userDAO;
         this.accessTokenDAO = accessTokenDAO;
+        this.accessTokenManager = accessTokenManager;
+        this.authDataAccessor = authDataAccessorProvider;
     }
 
     @Override
@@ -102,18 +97,19 @@ public class SyncopeJWTSSOProvider implements JWTSSOProvider {
                 orElseThrow(() -> new AuthenticationCredentialsNotFoundException(
                         "Could not find an Access Token for JWT " + jwtClaims.getJWTID()));
 
-        Set<SyncopeGrantedAuthority> authorities = new HashSet<>();
-        if (accessToken.getAuthorities() != null) {
-            try {
-                authorities.addAll(POJOHelper.deserialize(
-                        encryptorManager.getInstance().decode(accessToken.getAuthorities(), CipherAlgorithm.AES),
-                        new TypeReference<>() {
-                }));
-            } catch (Throwable t) {
-                LOG.error("Could not read stored authorities", t);
-            }
+        if (!jwtClaims.getSubject().equals(accessToken.getOwner())) {
+            throw new AuthenticationCredentialsNotFoundException("Access Token owner does not match JWT subject");
         }
 
-        return userDAO.findByUsername(jwtClaims.getSubject()).map(user -> new ResolvedClaims(user, authorities));
+        return userDAO.findByUsername(jwtClaims.getSubject()).map(user -> {
+            // Resolve the authorities from the current user state, with a short-lived cache to avoid hitting the
+            // database on every single request.
+            Set<SyncopeGrantedAuthority> authorities = accessTokenManager.getAuthorities(
+                    AuthContextUtils.getDomain(),
+                    user.getUsername(),
+                    () -> authDataAccessor.getAuthorities(user.getUsername(), null));
+
+            return new ResolvedClaims(user, authorities);
+        });
     }
 }

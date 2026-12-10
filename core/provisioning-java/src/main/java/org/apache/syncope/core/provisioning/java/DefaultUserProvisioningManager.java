@@ -44,6 +44,7 @@ import org.apache.syncope.core.provisioning.api.propagation.PropagationManager;
 import org.apache.syncope.core.provisioning.api.propagation.PropagationReporter;
 import org.apache.syncope.core.provisioning.api.propagation.PropagationTaskExecutor;
 import org.apache.syncope.core.provisioning.api.propagation.PropagationTaskInfo;
+import org.apache.syncope.core.spring.security.AccessTokenManager;
 import org.apache.syncope.core.workflow.api.UserWorkflowAdapter;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -62,16 +63,20 @@ public class DefaultUserProvisioningManager implements UserProvisioningManager {
 
     protected final UserDAO userDAO;
 
+    protected final AccessTokenManager accessTokenManager;
+
     public DefaultUserProvisioningManager(
             final UserWorkflowAdapter uwfAdapter,
             final PropagationManager propagationManager,
             final PropagationTaskExecutor taskExecutor,
-            final UserDAO userDAO) {
+            final UserDAO userDAO,
+            final AccessTokenManager accessTokenManager) {
 
         this.uwfAdapter = uwfAdapter;
         this.propagationManager = propagationManager;
         this.taskExecutor = taskExecutor;
         this.userDAO = userDAO;
+        this.accessTokenManager = accessTokenManager;
     }
 
     @Override
@@ -115,7 +120,7 @@ public class DefaultUserProvisioningManager implements UserProvisioningManager {
                 AnyTypeKind.USER,
                 userUR.getKey(),
                 Optional.ofNullable(userUR.getPassword()).map(PasswordPatch::getValue).orElse(null),
-                userUR.getPassword() == null ? List.of() : userUR.getPassword().getResources(),
+                Optional.ofNullable(userUR.getPassword()).map(PasswordPatch::getResources).orElseGet(() -> List.of()),
                 null,
                 Set.of());
 
@@ -155,7 +160,7 @@ public class DefaultUserProvisioningManager implements UserProvisioningManager {
                 AnyTypeKind.USER,
                 userUR.getKey(),
                 Optional.ofNullable(userUR.getPassword()).map(PasswordPatch::getValue).orElse(null),
-                userUR.getPassword() == null ? List.of() : userUR.getPassword().getResources(),
+                Optional.ofNullable(userUR.getPassword()).map(PasswordPatch::getResources).orElseGet(() -> List.of()),
                 enabled,
                 excludedResources);
 
@@ -273,6 +278,10 @@ public class DefaultUserProvisioningManager implements UserProvisioningManager {
                 ? uwfAdapter.suspend(statusR.getKey(), updater, context)
                 : new UserWorkflowResult<>(statusR.getKey(), null, statusR.getType().name().toLowerCase());
 
+        if (statusR.isOnSyncope()) {
+            accessTokenManager.invalidateForDelegating(updated.getResult());
+        }
+
         return new ProvisioningResult<>(updated.getResult(), propagateStatus(statusR, nullPriorityAsync, updater));
     }
 
@@ -298,6 +307,10 @@ public class DefaultUserProvisioningManager implements UserProvisioningManager {
     @Override
     public void internalSuspend(final String key, final String updater, final String context) {
         Pair<UserWorkflowResult<String>, Boolean> updated = uwfAdapter.internalSuspend(key, updater, context);
+
+        if (updated != null) {
+            accessTokenManager.invalidateForDelegating(updated.getLeft().getResult());
+        }
 
         // propagate suspension if and only if it is required by policy
         if (updated != null && updated.getRight()) {
@@ -364,8 +377,8 @@ public class DefaultUserProvisioningManager implements UserProvisioningManager {
         userDAO.findLinkedAccounts(key).stream().
                 filter(account -> resources.contains(account.getResource().getKey())).
                 forEach(account -> propByLinkedAccount.add(
-                ResourceOperation.DELETE,
-                Pair.of(account.getResource().getKey(), account.getConnObjectKeyValue())));
+                        ResourceOperation.DELETE,
+                        Pair.of(account.getResource().getKey(), account.getConnObjectKeyValue())));
 
         List<PropagationTaskInfo> taskInfos = propagationManager.getDeleteTasks(
                 AnyTypeKind.USER,

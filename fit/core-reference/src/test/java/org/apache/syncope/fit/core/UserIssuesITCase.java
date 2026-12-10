@@ -24,6 +24,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 import static org.junit.jupiter.api.Assumptions.assumeFalse;
@@ -150,7 +151,7 @@ public class UserIssuesITCase extends AbstractITCase {
         userCR.setRealm(SyncopeConstants.ROOT_REALM);
         String userId = getUUIDString() + "issue186@syncope.apache.org";
         userCR.setUsername(userId);
-        userCR.setPassword("password123");
+        userCR.setPassword(DEFAULT_PASSWORD);
 
         userCR.getPlainAttrs().add(attr("userId", userId));
         userCR.getPlainAttrs().add(attr("fullname", userId));
@@ -767,7 +768,7 @@ public class UserIssuesITCase extends AbstractITCase {
         userCR.setRealm(SyncopeConstants.ROOT_REALM);
         String userId = getUUIDString() + "syncope402@syncope.apache.org";
         userCR.setUsername(userId);
-        userCR.setPassword("password123");
+        userCR.setPassword(DEFAULT_PASSWORD);
 
         userCR.getPlainAttrs().add(attr("userId", userId));
         userCR.getPlainAttrs().add(attr("fullname", userId));
@@ -890,7 +891,7 @@ public class UserIssuesITCase extends AbstractITCase {
         // 3. try (and succeed) to perform simple LDAP binding with provided password ('password123')
         assertNotNull(getLdapRemoteObject(
                 connObject.getAttr(Name.NAME).orElseThrow().getValues().getFirst(),
-                "password123",
+                DEFAULT_PASSWORD,
                 connObject.getAttr(Name.NAME).orElseThrow().getValues().getFirst()));
 
         // 4. update user without any password change request
@@ -904,7 +905,7 @@ public class UserIssuesITCase extends AbstractITCase {
         // 5. try (and succeed again) to perform simple LDAP binding: password has not changed
         assertNotNull(getLdapRemoteObject(
                 connObject.getAttr(Name.NAME).orElseThrow().getValues().getFirst(),
-                "password123",
+                DEFAULT_PASSWORD,
                 connObject.getAttr(Name.NAME).orElseThrow().getValues().getFirst()));
     }
 
@@ -1251,7 +1252,7 @@ public class UserIssuesITCase extends AbstractITCase {
                 assertTrue(e.getElements().iterator().next().startsWith("InvalidPassword"));
             }
 
-            userCR.setPassword("password123");
+            userCR.setPassword(DEFAULT_PASSWORD);
             UserTO user = createUser(userCR).getEntity();
             assertNotNull(user);
         } finally {
@@ -1424,7 +1425,7 @@ public class UserIssuesITCase extends AbstractITCase {
         try {
             // 2. create user under /even/two to get password policy with history length 1
             UserCR userCR = UserITCase.getUniqueSample("syncope1337@apache.org");
-            userCR.setPassword("Password123");
+            userCR.setPassword(DEFAULT_PASSWORD);
             userCR.setRealm("/even/two");
             UserTO userTO = createUser(userCR).getEntity();
             assertNotNull(userTO);
@@ -1432,7 +1433,7 @@ public class UserIssuesITCase extends AbstractITCase {
             // 3. attempt to set the same password value: fails
             UserUR req = new UserUR();
             req.setKey(userTO.getKey());
-            req.setPassword(new PasswordPatch.Builder().onSyncope(true).value("Password123").build());
+            req.setPassword(new PasswordPatch.Builder().onSyncope(true).value(DEFAULT_PASSWORD).build());
             try {
                 updateUser(req);
                 fail("Password update should not work");
@@ -1447,7 +1448,7 @@ public class UserIssuesITCase extends AbstractITCase {
             assertNotNull(userTO);
 
             // 5. set the original password value: works (history length is 1)
-            req.setPassword(new PasswordPatch.Builder().onSyncope(true).value("Password123").build());
+            req.setPassword(new PasswordPatch.Builder().onSyncope(true).value(DEFAULT_PASSWORD).build());
             userTO = updateUser(req).getEntity();
             assertNotNull(userTO);
         } finally {
@@ -1464,7 +1465,7 @@ public class UserIssuesITCase extends AbstractITCase {
         userUR.setPassword(new PasswordPatch.Builder()
                 .onSyncope(false)
                 .resource(RESOURCE_NAME_TESTDB)
-                .value("Password123")
+                .value(DEFAULT_PASSWORD)
                 .build());
         userUR.getResources().add(new StringPatchItem.Builder()
                 .value(RESOURCE_NAME_TESTDB)
@@ -1562,7 +1563,7 @@ public class UserIssuesITCase extends AbstractITCase {
         userCR.getRoles().add(role.getKey());
         UserTO userTO = createUser(userCR).getEntity();
 
-        UserService userService = CLIENT_FACTORY.create(userTO.getUsername(), "password123").
+        UserService userService = CLIENT_FACTORY.create(userTO.getUsername(), DEFAULT_PASSWORD).
                 getService(UserService.class);
         Response response = userService.associate(new ResourceAR.Builder().key(userTO.getKey()).
                 resource(RESOURCE_NAME_NOPROPAGATION).action(ResourceAssociationAction.ASSIGN).build());
@@ -1632,6 +1633,94 @@ public class UserIssuesITCase extends AbstractITCase {
             restUserTO = USER_SERVICE.read(result.getEntity().getKey());
             assertTrue(restUserTO.getPlainAttr("externalKey").isPresent());
         } finally {
+            // remove additional externalKey schema
+            SCHEMA_SERVICE.delete(SchemaType.PLAIN, externalKeySchemaTO.getKey());
+            // restore resource priority and uidOnCreate
+            ResourceTO restResourceTO = RESOURCE_SERVICE.read(RESOURCE_NAME_REST);
+            Provision provision = restResourceTO.getProvision(AnyTypeKind.USER.name()).orElseThrow();
+            provision.setUidOnCreate(null);
+            RESOURCE_SERVICE.update(restResourceTO);
+        }
+    }
+
+    @Test
+    public void issueSYNCOPE2006() {
+        // 1. add a new schema externalKey and update provision accordingly
+        PlainSchemaTO externalKeySchemaTO = new PlainSchemaTO();
+        externalKeySchemaTO.setKey("externalKey");
+        externalKeySchemaTO.setType(AttrSchemaType.String);
+        externalKeySchemaTO.setReadonly(true);
+        SCHEMA_SERVICE.create(SchemaType.PLAIN, externalKeySchemaTO);
+        try {
+            AnyTypeClassTO minimalUser = ANY_TYPE_CLASS_SERVICE.read("minimal user");
+            minimalUser.getPlainSchemas().add(externalKeySchemaTO.getKey());
+            ANY_TYPE_CLASS_SERVICE.update(minimalUser);
+            ResourceTO restResourceTO = RESOURCE_SERVICE.read(RESOURCE_NAME_REST);
+            restResourceTO.setPropagationPriority(null);
+            Provision provision = restResourceTO.getProvision(AnyTypeKind.USER.name()).orElseThrow();
+            provision.setUidOnCreate(externalKeySchemaTO.getKey());
+            RESOURCE_SERVICE.update(restResourceTO);
+            UserCR userCR = UserITCase.getUniqueSample("rest@syncope.apache.org");
+            userCR.getResources().clear();
+            userCR.getResources().add(RESOURCE_NAME_REST);
+
+            // 2. create
+            ProvisioningResult<UserTO> result = createUser(userCR);
+            assertEquals(1, result.getPropagationStatuses().size());
+            assertEquals(ExecStatus.SUCCESS, result.getPropagationStatuses().getFirst().getStatus());
+            assertEquals(RESOURCE_NAME_REST, result.getPropagationStatuses().getFirst().getResource());
+            assertEquals("surname", result.getEntity().getPlainAttr("surname").orElseThrow().getValues().getFirst());
+            // externalKey is going to be populated on create
+            assertTrue(result.getEntity().getPlainAttr("externalKey").isPresent());
+            String entityKey = result.getEntity().getKey();
+            assertEquals(entityKey,
+                    result.getEntity().getPlainAttr("externalKey").orElseThrow().getValues().getFirst());
+            // 3. delete user from the resource with null-priority-async header set to true
+            // externalKey is going to be removed with the user itself
+            SyncopeClient.nullPriorityAsync(
+                            CLIENT_FACTORY.create(ADMIN_UNAME, ADMIN_PWD).getService(UserService.class), true)
+                    .delete(entityKey)
+                    .readEntity(new GenericType<>() {
+                    });
+
+            // the DELETE propagation task has successfully been executed
+            await().atMost(MAX_WAIT_SECONDS, TimeUnit.SECONDS).pollInterval(5, TimeUnit.SECONDS).until(() -> {
+                List<PropagationTaskTO> deleteTasks = TASK_SERVICE.search(
+                                new TaskQuery.Builder(TaskType.PROPAGATION).resource(RESOURCE_NAME_REST)
+                                        .anyTypeKind(AnyTypeKind.USER)
+                                        .entityKey(entityKey)
+                                        .build())
+                        .getResult()
+                        .stream()
+                        .map(PropagationTaskTO.class::cast)
+                        .filter(task -> ResourceOperation.DELETE == task.getOperation())
+                        .toList();
+                return !deleteTasks.isEmpty();
+            });
+            
+            List<PropagationTaskTO> deleteTasks = TASK_SERVICE.search(
+                            new TaskQuery.Builder(TaskType.PROPAGATION).resource(RESOURCE_NAME_REST)
+                                    .anyTypeKind(AnyTypeKind.USER)
+                                    .entityKey(entityKey)
+                                    .build())
+                    .getResult()
+                    .stream()
+                    .map(PropagationTaskTO.class::cast)
+                    .filter(task -> ResourceOperation.DELETE == task.getOperation())
+                    .toList();
+            
+            assertTrue(ExecStatus.SUCCESS.name().equals(deleteTasks.get(0).getLatestExecStatus()));
+
+            // user has been remotely deleted
+            assertThrows(SyncopeClientException.class,
+                    () -> RESOURCE_SERVICE.readConnObject(RESOURCE_NAME_REST, AnyTypeKind.USER.name(), entityKey));
+        } finally {
+            // restore resource priority and uidOnCreate
+            ResourceTO restResourceTO = RESOURCE_SERVICE.read(RESOURCE_NAME_REST);
+            restResourceTO.setPropagationPriority(0);
+            Provision provision = restResourceTO.getProvision(AnyTypeKind.USER.name()).orElseThrow();
+            provision.setUidOnCreate(null);
+            RESOURCE_SERVICE.update(restResourceTO);
             // remove additional externalKey schema
             SCHEMA_SERVICE.delete(SchemaType.PLAIN, externalKeySchemaTO.getKey());
         }
@@ -1712,7 +1801,7 @@ public class UserIssuesITCase extends AbstractITCase {
             assertEquals("active", rossini.getStatus());
 
             if (!IS_FLOWABLE_ENABLED) {
-                // we can check update only if on default workflow since flowable test workflow definition does not 
+                // we can check update only if on default workflow since flowable test workflow definition does not
                 // support update of suspended users
                 assertTrue(rossini.getPlainAttr("email").orElseThrow().
                         getValues().contains("rossini.gioacchino@apache.org"));

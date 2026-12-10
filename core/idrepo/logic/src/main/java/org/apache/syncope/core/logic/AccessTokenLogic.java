@@ -23,15 +23,12 @@ import java.util.Map;
 import java.util.Optional;
 import org.apache.syncope.common.lib.SyncopeClientException;
 import org.apache.syncope.common.lib.to.AccessTokenTO;
-import org.apache.syncope.common.lib.types.CipherAlgorithm;
 import org.apache.syncope.common.lib.types.ClientExceptionType;
 import org.apache.syncope.common.lib.types.IdRepoEntitlement;
-import org.apache.syncope.core.persistence.api.EncryptorManager;
 import org.apache.syncope.core.persistence.api.dao.AccessTokenDAO;
 import org.apache.syncope.core.persistence.api.dao.NotFoundException;
 import org.apache.syncope.core.persistence.api.entity.AccessToken;
 import org.apache.syncope.core.provisioning.api.data.AccessTokenDataBinder;
-import org.apache.syncope.core.provisioning.api.serialization.POJOHelper;
 import org.apache.syncope.core.spring.security.AuthContextUtils;
 import org.apache.syncope.core.spring.security.SecurityProperties;
 import org.springframework.data.domain.Page;
@@ -42,34 +39,18 @@ public class AccessTokenLogic extends AbstractTransactionalLogic<AccessTokenTO> 
 
     protected final SecurityProperties securityProperties;
 
-    protected final EncryptorManager encryptorManager;
-
     protected final AccessTokenDataBinder binder;
 
     protected final AccessTokenDAO accessTokenDAO;
 
     public AccessTokenLogic(
             final SecurityProperties securityProperties,
-            final EncryptorManager encryptorManager,
             final AccessTokenDataBinder binder,
             final AccessTokenDAO accessTokenDAO) {
 
         this.securityProperties = securityProperties;
-        this.encryptorManager = encryptorManager;
         this.binder = binder;
         this.accessTokenDAO = accessTokenDAO;
-    }
-
-    protected String getAuthorities() {
-        String authorities = null;
-        try {
-            authorities = encryptorManager.getInstance().
-                    encode(POJOHelper.serialize(AuthContextUtils.getAuthorities()), CipherAlgorithm.AES);
-        } catch (Exception e) {
-            LOG.error("Could not fetch authorities", e);
-        }
-
-        return authorities;
     }
 
     @PreAuthorize("isAuthenticated()")
@@ -84,16 +65,16 @@ public class AccessTokenLogic extends AbstractTransactionalLogic<AccessTokenTO> 
                 Optional.empty(),
                 AuthContextUtils.getUsername(),
                 Map.of(),
-                getAuthorities(),
                 false);
     }
 
     @PreAuthorize("isAuthenticated()")
     public AccessTokenDataBinder.AccessTokenInfo refresh() {
-        AccessToken accessToken = accessTokenDAO.findByOwner(AuthContextUtils.getUsername()).
-                orElseThrow(() -> new NotFoundException("AccessToken for " + AuthContextUtils.getUsername()));
+        String username = AuthContextUtils.getUsername();
+        AccessToken accessToken = accessTokenDAO.findByOwner(username).
+                orElseThrow(() -> new NotFoundException("AccessToken for " + username));
 
-        return binder.update(accessToken, getAuthorities());
+        return binder.update(accessToken);
     }
 
     @PreAuthorize("isAuthenticated()")

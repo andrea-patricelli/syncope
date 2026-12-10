@@ -55,7 +55,7 @@ public class PoliciesITCase extends AbstractConsoleITCase {
                 "body:content:tabbedPanel:panel:outerObjectsRepeater:0:outer:form");
         formTester.setValue("content:fields:0:field:textField", name);
         formTester.setValue("content:fields:1:field:numberTextField", "1");
-        formTester.setValue("content:fields:2:field:checkboxField", true);
+        formTester.select("content:fields:2:field:tripleStateField", 0);
 
         TESTER.clickLink(
                 "body:content:tabbedPanel:panel:outerObjectsRepeater:0:outer:dialog:footer:inputs:0:submit");
@@ -86,7 +86,7 @@ public class PoliciesITCase extends AbstractConsoleITCase {
         TESTER.assertModelValue("body:content:tabbedPanel:panel:outerObjectsRepeater:0:outer:form"
                 + ":content:fields:1:field:numberTextField", 1);
         TESTER.assertModelValue("body:content:tabbedPanel:panel:outerObjectsRepeater:0:outer:form"
-                + ":content:fields:2:field:checkboxField", true);
+                + ":content:fields:2:field:tripleStateField", true);
 
         TESTER.executeAjaxEvent(
                 "body:content:tabbedPanel:panel:outerObjectsRepeater:0:outer:dialog:footer:buttons:0:button",
@@ -109,7 +109,7 @@ public class PoliciesITCase extends AbstractConsoleITCase {
                 "body:content:tabbedPanel:panel:outerObjectsRepeater:0:outer:form");
         formTester.setValue("content:fields:0:field:textField", name);
         formTester.setValue("content:fields:1:field:numberTextField", "1");
-        formTester.setValue("content:fields:2:field:checkboxField", true);
+        formTester.select("content:fields:2:field:tripleStateField", 0);
 
         TESTER.clickLink(
                 "body:content:tabbedPanel:panel:outerObjectsRepeater:0:outer:dialog:footer:inputs:0:submit");
@@ -137,7 +137,7 @@ public class PoliciesITCase extends AbstractConsoleITCase {
         TESTER.assertModelValue("body:content:tabbedPanel:panel:outerObjectsRepeater:0:outer:form"
                 + ":content:fields:1:field:numberTextField", 1);
         TESTER.assertModelValue("body:content:tabbedPanel:panel:outerObjectsRepeater:0:outer:form"
-                + ":content:fields:2:field:checkboxField", true);
+                + ":content:fields:2:field:tripleStateField", true);
 
         TESTER.executeAjaxEvent(
                 "body:content:tabbedPanel:panel:outerObjectsRepeater:0:outer:dialog:footer:buttons:0:button",
@@ -780,7 +780,7 @@ public class PoliciesITCase extends AbstractConsoleITCase {
 
         TESTER.executeAjaxEvent(component.getPageRelativePath(), Constants.ON_CLICK);
         TESTER.clickLink("body:content:body:container:content:tabbedPanel:panel:searchResult:outerObjectsRepeater:"
-                + "1:outer:container:content:togglePanelContainer:container:actions:actions:actionRepeater:11:"
+                + "1:outer:container:content:togglePanelContainer:container:actions:actions:actionRepeater:10:"
                 + "action:action");
 
         TESTER.assertComponent(
@@ -822,12 +822,12 @@ public class PoliciesITCase extends AbstractConsoleITCase {
         TESTER.getRequest().addParameter("confirm", "true");
         TESTER.clickLink(TESTER.getComponentFromLastRenderedPage(
                 "body:content:body:container:content:tabbedPanel:panel:searchResult:outerObjectsRepeater:"
-                + "1:outer:container:content:togglePanelContainer:container:actions:actions:actionRepeater:8:"
+                + "1:outer:container:content:togglePanelContainer:container:actions:actions:actionRepeater:7:"
                 + "action:action"));
 
         TESTER.executeAjaxEvent(TESTER.getComponentFromLastRenderedPage(
                 "body:content:body:container:content:tabbedPanel:panel:searchResult:outerObjectsRepeater:"
-                + "1:outer:container:content:togglePanelContainer:container:actions:actions:actionRepeater:12:"
+                + "1:outer:container:content:togglePanelContainer:container:actions:actions:actionRepeater:11:"
                 + "action:action"), Constants.ON_CLICK);
 
         assertSuccessMessage();

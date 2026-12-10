@@ -18,6 +18,8 @@
  */
 package org.apache.syncope.core.persistence.api.entity.am;
 
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import org.apache.syncope.common.lib.types.OIDCApplicationType;
 import org.apache.syncope.common.lib.types.OIDCClientAuthenticationMethod;
@@ -141,4 +143,32 @@ public interface OIDCRPClientApp extends ClientApp {
     String getAccessTokenMaxTimeToLive();
 
     void setAccessTokenMaxTimeToLive(String accessTokenMaxTimeToLive);
+
+    OIDCTokenSigningAlg getJwtAccessTokenSigningAlg();
+
+    void setJwtAccessTokenSigningAlg(OIDCTokenSigningAlg jwtAccessTokenSigningAlg);
+
+    boolean getRenewRefreshToken();
+
+    void setRenewRefreshToken(boolean renewRefreshToken);
+
+    String getIdTokenTimeToKill();
+
+    void setIdTokenTimeToKill(String idTokenTimeToKill);
+
+    String getAuthorizationCodeTimeToLive();
+
+    void setAuthorizationCodeTimeToLive(String authorizationCodeTimeToLive);
+
+    Set<String> getAudience();
+
+    Set<String> getTokenExchangeAllowedResources();
+
+    Set<String> getTokenExchangeAllowedAudience();
+
+    Set<String> getTokenExchangeAllowedTokenTypes();
+
+    Set<String> getTokenExchangeAllowedActorTokenTypes();
+
+    Map<String, List<String>> getTokenExchangeRequiredActorTokenAttributes();
 }

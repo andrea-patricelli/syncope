@@ -35,25 +35,36 @@ import java.io.Reader;
 import java.security.NoSuchAlgorithmException;
 import java.security.spec.InvalidKeySpecException;
 import java.util.Optional;
+import java.util.Set;
+import javax.cache.Cache;
+import javax.cache.CacheManager;
+import javax.cache.configuration.MutableConfiguration;
+import javax.cache.expiry.CreatedExpiryPolicy;
+import javax.cache.expiry.Duration;
 import org.apache.syncope.common.lib.types.CipherAlgorithm;
 import org.apache.syncope.core.persistence.api.ApplicationContextProvider;
 import org.apache.syncope.core.persistence.api.EncryptorManager;
 import org.apache.syncope.core.persistence.api.dao.AccessTokenDAO;
+import org.apache.syncope.core.persistence.api.dao.DelegationDAO;
+import org.apache.syncope.core.persistence.api.dao.GroupDAO;
 import org.apache.syncope.core.persistence.api.dao.RealmSearchDAO;
 import org.apache.syncope.core.persistence.api.dao.UserDAO;
 import org.apache.syncope.core.provisioning.api.rules.RuleProvider;
 import org.apache.syncope.core.spring.policy.DefaultRuleProvider;
 import org.apache.syncope.core.spring.security.jws.AccessTokenJWSSigner;
 import org.apache.syncope.core.spring.security.jws.AccessTokenJWSVerifier;
-import org.jenkinsci.plugins.scriptsecurity.sandbox.blacklists.Blacklist;
+import org.jenkinsci.plugins.scriptsecurity.sandbox.Whitelist;
+import org.jenkinsci.plugins.scriptsecurity.sandbox.whitelists.StaticWhitelist;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.config.BeanDefinition;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.EnableAspectJAutoProxy;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Role;
 import org.springframework.core.io.ResourceLoader;
 import org.springframework.security.config.core.GrantedAuthorityDefaults;
@@ -65,31 +76,45 @@ public class SecurityContext {
 
     private static final Logger LOG = LoggerFactory.getLogger(SecurityContext.class);
 
+    private static String JWS_KEY = null;
+
     @Role(BeanDefinition.ROLE_INFRASTRUCTURE)
     @Bean
     public static GrantedAuthorityDefaults grantedAuthorityDefaults() {
         return new GrantedAuthorityDefaults(""); // Remove the ROLE_ prefix
     }
 
-    protected static String jwsKey(final JWSAlgorithm jwsAlgorithm, final SecurityProperties props) {
-        String jwsKey = Optional.ofNullable(props.getJwsKey()).
-                orElseThrow(() -> new IllegalArgumentException("No JWS key provided"));
+    private static String jwsKey(final JWSAlgorithm jwsAlgorithm, final SecurityProperties props) {
+        synchronized (LOG) {
+            if (JWS_KEY == null) {
+                String jwsKey = Optional.ofNullable(props.getJwsKey()).
+                        orElseThrow(() -> new IllegalArgumentException("No JWS key provided"));
 
-        if (JWSAlgorithm.Family.HMAC_SHA.contains(jwsAlgorithm)) {
-            int minLength = jwsAlgorithm.equals(JWSAlgorithm.HS256)
-                    ? 256 / 8
-                    : jwsAlgorithm.equals(JWSAlgorithm.HS384)
-                    ? 384 / 8
-                    : 512 / 8;
-            if (jwsKey.length() < minLength) {
-                jwsKey = SecureRandomUtils.generateRandomPassword(minLength);
-                props.setJwsKey(jwsKey);
-                LOG.warn("The configured key for {} must be at least {} bits, generating random: {}",
-                        jwsAlgorithm, minLength * 8, jwsKey);
+                if (JWSAlgorithm.Family.HMAC_SHA.contains(jwsAlgorithm)) {
+                    int minLength = jwsAlgorithm.equals(JWSAlgorithm.HS256)
+                            ? 256 / 8
+                            : jwsAlgorithm.equals(JWSAlgorithm.HS384)
+                            ? 384 / 8
+                            : 512 / 8;
+                    if (jwsKey.length() < minLength) {
+                        if (props.isProductionMode()) {
+                            throw new IllegalArgumentException(
+                                    "The configured key for %s must be at least %d characters".
+                                            formatted(jwsAlgorithm, minLength));
+                        }
+
+                        jwsKey = SecureRandomUtils.generateRandomPassword(minLength);
+                        props.setJwsKey(jwsKey);
+                        LOG.warn("The configured key for {} must be at least {} characters, generating random",
+                                jwsAlgorithm, minLength);
+                        LOG.debug("Using\nsecurity.jwsKey={}", jwsKey);
+                    }
+                }
+
+                JWS_KEY = jwsKey;
             }
         }
-
-        return jwsKey;
+        return JWS_KEY;
     }
 
     @Bean
@@ -106,12 +131,23 @@ public class SecurityContext {
     @Bean
     public DefaultCredentialChecker credentialChecker(
             final SecurityProperties props,
-            final JWSAlgorithm jwsAlgorithm) {
+            final JWSAlgorithm jwsAlgorithm) throws IOException {
 
         return new DefaultCredentialChecker(
+                props.getAesSecretKey(),
+                props.getConnIdEncKey(),
                 jwsKey(jwsAlgorithm, props),
                 props.getAdminPassword(),
-                props.getAnonymousKey());
+                props.getAnonymousKey(),
+                props.isProductionMode());
+    }
+
+    @ConditionalOnMissingBean
+    @Bean
+    public ConnIdEncryptorLoader connIdEncryptorLoader(
+            final SecurityProperties props, final DefaultCredentialChecker credentialChecker) {
+
+        return new ConnIdEncryptorLoader(props, credentialChecker);
     }
 
     @ConditionalOnMissingBean
@@ -134,16 +170,46 @@ public class SecurityContext {
         return new AccessTokenJWSSigner(jwsAlgorithm, jwsKey(jwsAlgorithm, props));
     }
 
+    @ConditionalOnMissingBean(name = AccessTokenManager.CACHE)
+    @Bean(name = AccessTokenManager.CACHE)
+    public Cache<String, Set<SyncopeGrantedAuthority>> authoritiesCache(final CacheManager cacheManager) {
+        MutableConfiguration<String, Set<SyncopeGrantedAuthority>> config =
+                new MutableConfiguration<String, Set<SyncopeGrantedAuthority>>().
+                        setExpiryPolicyFactory(CreatedExpiryPolicy.factoryOf(Duration.ONE_MINUTE));
+
+        return cacheManager.createCache(AccessTokenManager.CACHE, config);
+    }
+
+    @ConditionalOnMissingBean
+    @Bean
+    public AccessTokenManager accessTokenManager(
+            final AccessTokenDAO accessTokenDAO,
+            final DelegationDAO delegationDAO,
+            final @Lazy UserDAO userDAO,
+            final @Lazy GroupDAO groupDAO,
+            @Qualifier(AccessTokenManager.CACHE)
+            final Cache<String, Set<SyncopeGrantedAuthority>> authoritiesCache) {
+
+        return new AccessTokenManager(accessTokenDAO, delegationDAO, userDAO, groupDAO, authoritiesCache);
+    }
+
     @ConditionalOnMissingBean
     @Bean
     public SyncopeJWTSSOProvider syncopeJWTSSOProvider(
             final SecurityProperties props,
-            final EncryptorManager encryptorManager,
             final AccessTokenJWSVerifier accessTokenJWSVerifier,
             final UserDAO userDAO,
-            final AccessTokenDAO accessTokenDAO) {
+            final AccessTokenDAO accessTokenDAO,
+            final AccessTokenManager accessTokenManager,
+            final @Lazy AuthDataAccessor authDataAccessor) {
 
-        return new SyncopeJWTSSOProvider(props, encryptorManager, accessTokenJWSVerifier, userDAO, accessTokenDAO);
+        return new SyncopeJWTSSOProvider(
+                props,
+                accessTokenJWSVerifier,
+                userDAO,
+                accessTokenDAO,
+                accessTokenManager,
+                authDataAccessor);
     }
 
     @ConditionalOnMissingBean
@@ -164,19 +230,22 @@ public class SecurityContext {
     }
 
     @Bean
-    public EncryptorManager encryptorManager(final SecurityProperties securityProperties) {
-        return new DefaultEncryptorManager(securityProperties);
+    public EncryptorManager encryptorManager(
+            final DefaultCredentialChecker credentialChecker,
+            final SecurityProperties securityProperties) {
+
+        return new DefaultEncryptorManager(credentialChecker, securityProperties);
     }
 
     @ConditionalOnMissingBean
     @Bean
-    public Blacklist groovyBlackList(final ResourceLoader resourceLoader, final SecurityProperties props)
+    public Whitelist groovyWhitelist(final ResourceLoader resourceLoader, final SecurityProperties props)
             throws IOException {
 
-        try (InputStream in = resourceLoader.getResource(props.getGroovyBlacklist()).getInputStream();
+        try (InputStream in = resourceLoader.getResource(props.getGroovyWhitelist()).getInputStream();
                 Reader reader = new InputStreamReader(in)) {
 
-            return new Blacklist(reader);
+            return new StaticWhitelist(reader);
         }
     }
 

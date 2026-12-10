@@ -21,9 +21,11 @@ package org.apache.syncope.client.console.topology;
 import de.agilecoders.wicket.core.markup.html.bootstrap.dialog.Modal;
 import java.io.Serializable;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -72,6 +74,11 @@ public class Topology extends BasePage {
     private static final long serialVersionUID = -1100228004207271272L;
 
     public static final String CONNECTOR_SERVER_LOCATION_PREFIX = "connid://";
+
+    public static String toMarkupId(final TopologyNode.Kind kind, final String key) {
+        return "%s-%s".formatted(kind.name().toLowerCase(Locale.ROOT),
+                Base64.getUrlEncoder().withoutPadding().encodeToString(key.getBytes(StandardCharsets.UTF_8)));
+    }
 
     @SpringBean
     protected ServiceOps serviceOps;
@@ -174,30 +181,30 @@ public class Topology extends BasePage {
         body.add(togglePanel);
 
         // -----------------------------------------
-        // Add Zoom panel
+        // Add topology actions
         // -----------------------------------------
-        ActionsPanel<Serializable> zoomActionPanel = new ActionsPanel<>("zoom", null);
-
-        zoomActionPanel.add(new ActionLink<>() {
-
-            private static final long serialVersionUID = -3722207913631435501L;
-
-            @Override
-            public void onClick(final AjaxRequestTarget target, final Serializable ignore) {
-                target.appendJavaScript("zoomIn($('#drawing')[0]);");
-            }
-        }, ActionLink.ActionType.ZOOM_IN, IdMEntitlement.CONNECTOR_LIST).disableIndicator().hideLabel();
-        zoomActionPanel.add(new ActionLink<>() {
+        ActionsPanel<Serializable> topologyActions = new ActionsPanel<>("topologyActions", null);
+        topologyActions.add(new ActionLink<>() {
 
             private static final long serialVersionUID = -3722207913631435501L;
 
             @Override
             public void onClick(final AjaxRequestTarget target, final Serializable ignore) {
-                target.appendJavaScript("zoomOut($('#drawing')[0]);");
+                target.appendJavaScript("zoomOut();");
             }
         }, ActionLink.ActionType.ZOOM_OUT, IdMEntitlement.CONNECTOR_LIST).disableIndicator().hideLabel();
 
-        zoomActionPanel.add(new ActionLink<>() {
+        topologyActions.add(new ActionLink<>() {
+
+            private static final long serialVersionUID = -3722207913631435501L;
+
+            @Override
+            public void onClick(final AjaxRequestTarget target, final Serializable ignore) {
+                target.appendJavaScript("zoomIn();");
+            }
+        }, ActionLink.ActionType.ZOOM_IN, IdMEntitlement.CONNECTOR_LIST).disableIndicator().hideLabel();
+
+        topologyActions.add(new ActionLink<>() {
 
             private static final long serialVersionUID = -3722207913631435501L;
 
@@ -207,7 +214,7 @@ public class Topology extends BasePage {
             }
         }, ActionLink.ActionType.AUTO_LAYOUT, IdMEntitlement.CONNECTOR_LIST).disableIndicator().hideLabel();
 
-        zoomActionPanel.add(new ActionLink<>() {
+        topologyActions.add(new ActionLink<>() {
 
             private static final long serialVersionUID = -3722207913631435501L;
 
@@ -217,14 +224,14 @@ public class Topology extends BasePage {
             }
         }, ActionLink.ActionType.RECENTER, IdMEntitlement.CONNECTOR_LIST).disableIndicator().hideLabel();
 
-        body.add(zoomActionPanel);
+        body.add(topologyActions);
         // -----------------------------------------
 
         // -----------------------------------------
         // Add Syncope (root topologynode)
         // -----------------------------------------
         String rootName = StringUtils.capitalize(Constants.SYNCOPE);
-        final TopologyNode syncopeTopologyNode = new TopologyNode(rootName, rootName, TopologyNode.Kind.SYNCOPE);
+        TopologyNode syncopeTopologyNode = new TopologyNode(rootName, rootName, TopologyNode.Kind.SYNCOPE);
         syncopeTopologyNode.setX(origX);
         syncopeTopologyNode.setY(origY);
 
@@ -234,9 +241,9 @@ public class Topology extends BasePage {
 
         body.add(topologyNodePanel(Constants.SYNCOPE, syncopeTopologyNode, false));
 
-        Map<Serializable, Map<Serializable, TopologyNode>> connections = new HashMap<>();
-        Map<Serializable, TopologyNode> syncopeConnections = new HashMap<>();
-        connections.put(syncopeTopologyNode.getKey(), syncopeConnections);
+        Map<String, Map<String, TopologyNode>> connections = new HashMap<>();
+        Map<String, TopologyNode> syncopeConnections = new HashMap<>();
+        connections.put(toMarkupId(syncopeTopologyNode.getKind(), syncopeTopologyNode.getKey()), syncopeConnections);
 
         // required to retrieve parent positions
         Map<String, TopologyNode> servers = new HashMap<>();
@@ -273,8 +280,8 @@ public class Topology extends BasePage {
 
                 item.add(topologyNodePanel("cs", topologynode, false));
 
-                syncopeConnections.put(url, topologynode);
-                connections.put(url, new HashMap<>());
+                syncopeConnections.put(toMarkupId(topologynode.getKind(), url), topologynode);
+                connections.put(toMarkupId(topologynode.getKind(), url), new HashMap<>());
             }
         };
 
@@ -312,8 +319,8 @@ public class Topology extends BasePage {
 
                 item.add(topologyNodePanel("fp", topologynode, false));
 
-                syncopeConnections.put(url, topologynode);
-                connections.put(url, new HashMap<>());
+                syncopeConnections.put(toMarkupId(topologynode.getKind(), url), topologynode);
+                connections.put(toMarkupId(topologynode.getKind(), url), new HashMap<>());
             }
         };
 
@@ -369,12 +376,17 @@ public class Topology extends BasePage {
                         item.add(topologyNodePanel("conn", topologynode, conn.isErrored()));
 
                         // Update connections
-                        Map<Serializable, TopologyNode> remoteConnections;
-                        if (connections.containsKey(conn.getLocation())) {
-                            remoteConnections = connections.get(conn.getLocation());
+                        String parentId = toMarkupId(
+                                conn.getLocation().startsWith(CONNECTOR_SERVER_LOCATION_PREFIX)
+                                        ? TopologyNode.Kind.CONNECTOR_SERVER
+                                        : TopologyNode.Kind.FS_PATH,
+                                conn.getLocation());
+                        Map<String, TopologyNode> remoteConnections;
+                        if (connections.containsKey(parentId)) {
+                            remoteConnections = connections.get(parentId);
                         } else {
                             remoteConnections = new HashMap<>();
-                            connections.put(conn.getLocation(), remoteConnections);
+                            connections.put(parentId, remoteConnections);
                         }
                         remoteConnections.put(conn.getKey(), topologynode);
                     }
@@ -404,12 +416,13 @@ public class Topology extends BasePage {
                     TopologyNode topologynode = new TopologyNode(
                             resourceTO.getKey(), resourceTO.getKey(), TopologyNode.Kind.RESOURCE);
 
-                    Map<Serializable, TopologyNode> remoteConnections;
-                    if (connections.containsKey(resourceTO.getConnector())) {
-                        remoteConnections = connections.get(resourceTO.getConnector());
+                    String parentId = toMarkupId(TopologyNode.Kind.CONNECTOR, resourceTO.getConnector());
+                    Map<String, TopologyNode> remoteConnections;
+                    if (connections.containsKey(parentId)) {
+                        remoteConnections = connections.get(parentId);
                     } else {
                         remoteConnections = new HashMap<>();
-                        connections.put(resourceTO.getConnector(), remoteConnections);
+                        connections.put(parentId, remoteConnections);
                     }
                     remoteConnections.put(topologynode.getKey(), topologynode);
 
@@ -429,7 +442,8 @@ public class Topology extends BasePage {
                 String connectorKey = item.getModelObject();
 
                 ListView<TopologyNode> innerListView = new ListView<>("resources",
-                        new ArrayList<>(connections.get(connectorKey).values())) {
+                        new ArrayList<>(connections.get(
+                                toMarkupId(TopologyNode.Kind.CONNECTOR, connectorKey)).values())) {
 
                     private static final long serialVersionUID = -3447760771863754342L;
 
@@ -480,14 +494,13 @@ public class Topology extends BasePage {
 
             @Override
             public void renderHead(final Component component, final IHeaderResponse response) {
-                final StringBuilder jsPlumbConf = new StringBuilder();
-                jsPlumbConf.append(String.format(Locale.US, "activate(%.2f);", 0.68f));
+                StringBuilder jsPlumbConf = new StringBuilder(String.format(Locale.US, "activate(%.2f);", 0.68f));
 
-                createConnections(connections).forEach(jsPlumbConf::append);
-                // Apply the tree layout on first load (when no saved node positions exist yet).
-                jsPlumbConf.append("var __topo=getTopology();var __hasPos=false;"
-                        + "for(var __k in __topo){if(__k!=='__zoom__'){__hasPos=true;break;}}"
-                        + "if(!__hasPos){autoLayoutTree({ centerInView: false });}");
+                connections.forEach((key, value) -> value.forEach((label, node) -> jsPlumbConf.append(
+                        "connect('%s','%s','%s');"
+                                .formatted(key, toMarkupId(node.getKind(), node.getKey()), node.getKind()))));
+
+                jsPlumbConf.append("restoreTopologyLayout();");
 
                 response.render(OnDomReadyHeaderItem.forScript(jsPlumbConf.toString()));
             }
@@ -541,18 +554,8 @@ public class Topology extends BasePage {
         newlyCreatedContainer.add(newlyCreated);
     }
 
-    private static List<String> createConnections(final Map<Serializable, Map<Serializable, TopologyNode>> targets) {
-        List<String> list = new ArrayList<>();
-
-        targets.forEach((key, value) -> value.forEach((label, node) -> list.add(
-                "connect('%s','%s','%s');".formatted(key, label, node.getKind()))));
-
-        return list;
-    }
-
     private TopologyNodePanel topologyNodePanel(final String id, final TopologyNode node, final boolean errored) {
         TopologyNodePanel panel = new TopologyNodePanel(id, node, errored);
-        panel.setMarkupId(String.valueOf(node.getKey()));
         panel.setOutputMarkupId(true);
 
         List<Behavior> behaviors = new ArrayList<>();
@@ -564,7 +567,7 @@ public class Topology extends BasePage {
             @Override
             public void renderHead(final Component component, final IHeaderResponse response) {
                 response.render(OnDomReadyHeaderItem.forScript("setPosition('%s', %d, %d)".
-                        formatted(node.getKey(), node.getX(), node.getY())));
+                        formatted(toMarkupId(node.getKind(), node.getKey()), node.getX(), node.getY())));
             }
         });
 
@@ -581,9 +584,10 @@ public class Topology extends BasePage {
             protected void onEvent(final AjaxRequestTarget target) {
                 togglePanel.toggleWithContent(target, node);
                 target.appendJavaScript(
-                        "$('.window').removeClass(\"active-window\").addClass(\"inactive-window\"); "
+                        ("$('.window').removeClass(\"active-window\").addClass(\"inactive-window\"); "
                         + "$(document.getElementById('%s'))."
-                        + "removeClass(\"inactive-window\").addClass(\"active-window\");".formatted(node.getKey()));
+                        + "removeClass(\"inactive-window\").addClass(\"active-window\");")
+                                .formatted(toMarkupId(node.getKind(), node.getKey())));
             }
         });
 
@@ -609,8 +613,12 @@ public class Topology extends BasePage {
                     "window.Wicket.WebSocket.send('"
                     + "{\"kind\":\"%s\",\"target\":\"%s\",\"source\":\"%s\",\"scope\":\"%s\"}');".formatted(
                             SupportedOperation.ADD_ENDPOINT,
-                            payload.getKey(),
-                            payload.getParent(),
+                            toMarkupId(node.getKind(), node.getKey()),
+                            toMarkupId(payload.getKind() == TopologyNode.Kind.RESOURCE
+                                    ? TopologyNode.Kind.CONNECTOR
+                                    : payload.getParent().toString().startsWith(CONNECTOR_SERVER_LOCATION_PREFIX)
+                                            ? TopologyNode.Kind.CONNECTOR_SERVER : TopologyNode.Kind.FS_PATH,
+                                    payload.getParent().toString()),
                             payload.getKind()));
         }
     }

@@ -18,6 +18,9 @@
  */
 package org.apache.syncope.core.persistence.neo4j;
 
+import static org.mockito.Mockito.mock;
+
+import java.io.IOException;
 import javax.cache.CacheManager;
 import javax.cache.Caching;
 import org.apache.commons.lang3.StringUtils;
@@ -32,6 +35,9 @@ import org.apache.syncope.core.persistence.api.content.ContentLoader;
 import org.apache.syncope.core.persistence.neo4j.spring.DomainRoutingDriver;
 import org.apache.syncope.core.provisioning.api.ConnectorManager;
 import org.apache.syncope.core.provisioning.api.ImplementationLookup;
+import org.apache.syncope.core.spring.security.AccessTokenManager;
+import org.apache.syncope.core.spring.security.ConnIdEncryptorLoader;
+import org.apache.syncope.core.spring.security.DefaultCredentialChecker;
 import org.apache.syncope.core.spring.security.DefaultEncryptorManager;
 import org.apache.syncope.core.spring.security.DefaultPasswordGenerator;
 import org.apache.syncope.core.spring.security.PasswordGenerator;
@@ -56,15 +62,8 @@ public class PersistenceTestContext {
     @Value("${security.anonymousUser}")
     private String anonymousUser;
 
-    @Bean
-    public String adminUser() {
-        return adminUser;
-    }
-
-    @Bean
-    public String anonymousUser() {
-        return anonymousUser;
-    }
+    @Value("${security.connIdEncKey}")
+    private String connIdEncKey;
 
     @Bean
     public TestInitializer testInitializer(
@@ -78,7 +77,14 @@ public class PersistenceTestContext {
 
     @Bean
     public SecurityProperties securityProperties() {
-        return new SecurityProperties();
+        SecurityProperties securityProperties = new SecurityProperties();
+        securityProperties.setAdminUser(adminUser);
+        securityProperties.setAnonymousUser(anonymousUser);
+        securityProperties.setConnIdEncKey(connIdEncKey);
+
+        new ConnIdEncryptorLoader(securityProperties, mock(DefaultCredentialChecker.class)).load();
+
+        return securityProperties;
     }
 
     @Bean
@@ -107,10 +113,16 @@ public class PersistenceTestContext {
     }
 
     @Bean
-    public EncryptorManager encryptorManager() {
+    public AccessTokenManager accessTokenManager() {
+        return mock(AccessTokenManager.class);
+    }
+
+    @Bean
+    public EncryptorManager encryptorManager() throws IOException {
         SecurityProperties securityProperties = new SecurityProperties();
         securityProperties.setAesSecretKey(StringUtils.EMPTY);
-        return new DefaultEncryptorManager(securityProperties);
+        securityProperties.setProductionMode(false);
+        return new DefaultEncryptorManager(new DefaultCredentialChecker("", "", "", "", "", false), securityProperties);
     }
 
     @Bean

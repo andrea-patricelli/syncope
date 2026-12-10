@@ -24,7 +24,7 @@ under the License.
   <parent>
     <groupId>org.apache.syncope.client</groupId>
     <artifactId>syncope-client-idrepo</artifactId>
-    <version>4.1.3-SNAPSHOT</version>
+    <version>4.1.5-SNAPSHOT</version>
   </parent>
 
   <name>Apache Syncope Client IdRepo Console</name>
@@ -289,6 +289,7 @@ under the License.
       <properties>
         <maven.build.cache.skipCache>true</maven.build.cache.skipCache>
         <skipTests>true</skipTests>
+        <skipITs>true</skipITs>
       </properties>
 
       <build>

@@ -21,7 +21,10 @@ package org.apache.syncope.core.provisioning.java.data;
 import java.util.HashSet;
 import java.util.Optional;
 import java.util.Set;
+import java.util.regex.Pattern;
+import java.util.regex.PatternSyntaxException;
 import java.util.stream.Stream;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.syncope.common.lib.OIDCStandardScope;
 import org.apache.syncope.common.lib.SyncopeClientException;
 import org.apache.syncope.common.lib.to.CASSPClientAppTO;
@@ -294,6 +297,29 @@ public class ClientAppDataBinderImpl implements ClientAppDataBinder {
     }
 
     protected void doUpdate(final OIDCRPClientApp clientApp, final OIDCRPClientAppTO clientAppTO) {
+        if (clientAppTO.getTokenExchangeAllowedActorTokenTypes().stream().anyMatch(StringUtils::isBlank)) {
+            SyncopeClientException invalid = SyncopeClientException.build(ClientExceptionType.InvalidValues);
+            invalid.getElements().add("Token exchange actor token types cannot contain blank values");
+            throw invalid;
+        }
+
+        clientAppTO.getTokenExchangeRequiredActorTokenAttributes().forEach((name, expressions) -> {
+            if (StringUtils.isBlank(name) || expressions == null || expressions.isEmpty()
+                    || expressions.stream().anyMatch(StringUtils::isBlank)) {
+                SyncopeClientException invalid = SyncopeClientException.build(ClientExceptionType.InvalidValues);
+                invalid.getElements().add("Invalid token exchange actor token attributes");
+                throw invalid;
+            }
+            try {
+                expressions.forEach(Pattern::compile);
+            } catch (PatternSyntaxException e) {
+                SyncopeClientException invalid = SyncopeClientException.build(ClientExceptionType.InvalidValues);
+                invalid.getElements().add("Invalid token exchange actor token attribute expression");
+                invalid.initCause(e);
+                throw invalid;
+            }
+        });
+
         copyToEntity(clientApp, clientAppTO);
 
         clientApp.setClientId(clientAppTO.getClientId());
@@ -328,6 +354,23 @@ public class ClientAppDataBinderImpl implements ClientAppDataBinder {
         clientApp.setRefreshTokenMaxActiveTokens(clientAppTO.getRefreshTokenMaxActiveTokens());
         clientApp.setRefreshTokenTimeToKill(clientAppTO.getRefreshTokenTimeToKill());
         clientApp.setDeviceTokenTimeToKill(clientAppTO.getDeviceTokenTimeToKill());
+        clientApp.setJwtAccessTokenSigningAlg(clientAppTO.getJwtAccessTokenSigningAlg());
+        clientApp.setRenewRefreshToken(clientAppTO.getRenewRefreshToken());
+        clientApp.setIdTokenTimeToKill(clientAppTO.getIdTokenTimeToKill());
+        clientApp.setAuthorizationCodeTimeToLive(clientAppTO.getAuthorizationCodeTimeToLive());
+        clientApp.getAudience().clear();
+        clientApp.getAudience().addAll(clientAppTO.getAudience());
+        clientApp.getTokenExchangeAllowedResources().clear();
+        clientApp.getTokenExchangeAllowedResources().addAll(clientAppTO.getTokenExchangeAllowedResources());
+        clientApp.getTokenExchangeAllowedAudience().clear();
+        clientApp.getTokenExchangeAllowedAudience().addAll(clientAppTO.getTokenExchangeAllowedAudience());
+        clientApp.getTokenExchangeAllowedTokenTypes().clear();
+        clientApp.getTokenExchangeAllowedTokenTypes().addAll(clientAppTO.getTokenExchangeAllowedTokenTypes());
+        clientApp.getTokenExchangeAllowedActorTokenTypes().clear();
+        clientApp.getTokenExchangeAllowedActorTokenTypes().addAll(clientAppTO.getTokenExchangeAllowedActorTokenTypes());
+        clientApp.getTokenExchangeRequiredActorTokenAttributes().clear();
+        clientApp.getTokenExchangeRequiredActorTokenAttributes().putAll(
+                clientAppTO.getTokenExchangeRequiredActorTokenAttributes());
 
         Set<String> allowedScopes = new HashSet<>();
         Stream.of(OIDCStandardScope.values()).map(OIDCStandardScope::name).forEach(allowedScopes::add);
@@ -379,6 +422,17 @@ public class ClientAppDataBinderImpl implements ClientAppDataBinder {
         clientAppTO.setRefreshTokenTimeToKill(clientApp.getRefreshTokenTimeToKill());
         clientAppTO.setRefreshTokenMaxActiveTokens(clientApp.getRefreshTokenMaxActiveTokens());
         clientAppTO.setDeviceTokenTimeToKill(clientApp.getDeviceTokenTimeToKill());
+        clientAppTO.setJwtAccessTokenSigningAlg(clientApp.getJwtAccessTokenSigningAlg());
+        clientAppTO.setRenewRefreshToken(clientApp.getRenewRefreshToken());
+        clientAppTO.setIdTokenTimeToKill(clientApp.getIdTokenTimeToKill());
+        clientAppTO.setAuthorizationCodeTimeToLive(clientApp.getAuthorizationCodeTimeToLive());
+        clientAppTO.getAudience().addAll(clientApp.getAudience());
+        clientAppTO.getTokenExchangeAllowedResources().addAll(clientApp.getTokenExchangeAllowedResources());
+        clientAppTO.getTokenExchangeAllowedAudience().addAll(clientApp.getTokenExchangeAllowedAudience());
+        clientAppTO.getTokenExchangeAllowedTokenTypes().addAll(clientApp.getTokenExchangeAllowedTokenTypes());
+        clientAppTO.getTokenExchangeAllowedActorTokenTypes().addAll(clientApp.getTokenExchangeAllowedActorTokenTypes());
+        clientAppTO.getTokenExchangeRequiredActorTokenAttributes().putAll(
+                clientApp.getTokenExchangeRequiredActorTokenAttributes());
         return clientAppTO;
     }
 

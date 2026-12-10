@@ -27,6 +27,7 @@ import org.apache.syncope.core.flowable.impl.FlowableBpmnProcessManager;
 import org.apache.syncope.core.flowable.impl.FlowableUserRequestHandler;
 import org.apache.syncope.core.flowable.impl.FlowableUserWorkflowAdapter;
 import org.apache.syncope.core.flowable.impl.FlowableWorkflowUtils;
+import org.apache.syncope.core.flowable.support.ClassInstantiationDisablingBpmnParseHandler;
 import org.apache.syncope.core.flowable.support.DomainProcessEngine;
 import org.apache.syncope.core.flowable.support.DomainProcessEngineFactoryBean;
 import org.apache.syncope.core.flowable.support.ShellServiceTaskDisablingBpmnParseHandler;
@@ -62,7 +63,7 @@ import org.flowable.common.engine.impl.scripting.ScriptingEngines;
 import org.flowable.idm.spring.SpringIdmEngineConfiguration;
 import org.flowable.idm.spring.configurator.SpringIdmEngineConfigurator;
 import org.flowable.spring.SpringProcessEngineConfiguration;
-import org.jenkinsci.plugins.scriptsecurity.sandbox.blacklists.Blacklist;
+import org.jenkinsci.plugins.scriptsecurity.sandbox.Whitelist;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.ApplicationEventPublisher;
@@ -150,7 +151,7 @@ public class FlowableWorkflowContext {
             final SyncopeEntitiesVariableType syncopeEntitiesVariableType,
             final SyncopeFormHandlerHelper syncopeFormHandlerHelper,
             final IdGenerator idGenerator,
-            final Blacklist groovyBlackList) {
+            final Whitelist groovyWhitelist) {
 
         SpringProcessEngineConfiguration conf = new SpringProcessEngineConfiguration();
         conf.setDatabaseSchemaUpdate(AbstractEngineConfiguration.DB_SCHEMA_UPDATE_TRUE);
@@ -161,9 +162,11 @@ public class FlowableWorkflowContext {
         conf.setCustomPreVariableTypes(List.of(syncopeEntitiesVariableType));
         conf.setFormHandlerHelper(syncopeFormHandlerHelper);
         conf.setIdGenerator(idGenerator);
-        conf.setPreBpmnParseHandlers(List.of(new ShellServiceTaskDisablingBpmnParseHandler()));
+        conf.setPreBpmnParseHandlers(List.of(
+                new ShellServiceTaskDisablingBpmnParseHandler(),
+                new ClassInstantiationDisablingBpmnParseHandler()));
 
-        ScriptEngine groovyScriptEngine = new GroovySandboxScriptEngineImpl(groovyBlackList);
+        ScriptEngine groovyScriptEngine = new GroovySandboxScriptEngineImpl(groovyWhitelist);
         groovyScriptEngine.getContext().
                 setAttribute("#jsr223.groovy.engine.keep.globals", "weak", ScriptContext.ENGINE_SCOPE);
         conf.setScriptEngine(new JSR223FlowableScriptEngine() {

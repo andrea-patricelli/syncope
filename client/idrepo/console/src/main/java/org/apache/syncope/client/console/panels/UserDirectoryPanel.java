@@ -48,8 +48,6 @@ import org.apache.syncope.common.lib.AnyOperations;
 import org.apache.syncope.common.lib.SyncopeConstants;
 import org.apache.syncope.common.lib.request.UserUR;
 import org.apache.syncope.common.lib.to.AnyTypeClassTO;
-import org.apache.syncope.common.lib.to.DerSchemaTO;
-import org.apache.syncope.common.lib.to.PlainSchemaTO;
 import org.apache.syncope.common.lib.to.ProvisioningResult;
 import org.apache.syncope.common.lib.to.UserTO;
 import org.apache.syncope.common.lib.types.AnyTypeKind;
@@ -91,7 +89,7 @@ public class UserDirectoryPanel extends AnyDirectoryPanel<UserTO, UserRestClient
     }
 
     @Override
-    protected String[] getDefaultAttributeSelection() {
+    protected List<String> getDefaultColumnSelection() {
         return UserDisplayAttributesModalPanel.DEFAULT_SELECTION;
     }
 
@@ -118,8 +116,9 @@ public class UserDirectoryPanel extends AnyDirectoryPanel<UserTO, UserRestClient
                 target.add(displayAttributeModal.setContent(new UserDisplayAttributesModalPanel<>(
                         displayAttributeModal,
                         page.getPageReference(),
-                        plainSchemas.stream().map(PlainSchemaTO::getKey).sorted().toList(),
-                        derSchemas.stream().map(DerSchemaTO::getKey).sorted().toList())));
+                        plainSchemas,
+                        derSchemas,
+                        getColumnSelection())));
 
                 displayAttributeModal.header(new ResourceModel("any.attr.display"));
                 displayAttributeModal.addSubmitButton();
@@ -229,25 +228,29 @@ public class UserDirectoryPanel extends AnyDirectoryPanel<UserTO, UserRestClient
                         setRealm(realm);
             }
 
-            panel.add(new ActionLink<>() {
+            if (confParamOps.get(SyncopeConsoleSession.get().getDomain(),
+                    StandardConfParams.MFA_ENABLED, false, boolean.class)) {
 
-                private static final long serialVersionUID = -7978723352517770644L;
+                panel.add(new ActionLink<>() {
 
-                @Override
-                public void onClick(final AjaxRequestTarget target, final UserTO ignore) {
-                    try {
-                        mfaRestClient.dismiss(model.getObject().getUsername());
+                    private static final long serialVersionUID = -7978723352517770644L;
 
-                        SyncopeConsoleSession.get().success(getString(Constants.OPERATION_SUCCEEDED));
-                        target.add(container);
-                    } catch (Exception e) {
-                        LOG.error("While dismissing MFA for {}", model.getObject().getuManager(), e);
-                        SyncopeConsoleSession.get().onException(e);
+                    @Override
+                    public void onClick(final AjaxRequestTarget target, final UserTO ignore) {
+                        try {
+                            mfaRestClient.dismiss(model.getObject().getUsername());
+
+                            SyncopeConsoleSession.get().success(getString(Constants.OPERATION_SUCCEEDED));
+                            target.add(container);
+                        } catch (Exception e) {
+                            LOG.error("While dismissing MFA for {}", model.getObject().getuManager(), e);
+                            SyncopeConsoleSession.get().onException(e);
+                        }
+                        ((BasePage) pageRef.getPage()).getNotificationPanel().refresh(target);
                     }
-                    ((BasePage) pageRef.getPage()).getNotificationPanel().refresh(target);
-                }
-            }, ActionType.DISMISS_MFA, IdRepoEntitlement.USER_UPDATE, true).
-                    setRealm(realm);
+                }, ActionType.DISMISS_MFA, IdRepoEntitlement.USER_UPDATE, true).
+                        setRealm(realm);
+            }
 
             SyncopeWebApplication.get().getAnyDirectoryPanelAdditionalActionLinksProvider().get(
                     model,

@@ -16,7 +16,17 @@
  * specific language governing permissions and limitations
  * under the License.
  */
-Server {
-  org.apache.zookeeper.server.auth.DigestLoginModule required
-  user_${anonymousUser}="${anonymousKey}";
-};
+package org.apache.syncope.core.provisioning.api;
+
+import java.lang.annotation.ElementType;
+import java.lang.annotation.Retention;
+import java.lang.annotation.RetentionPolicy;
+import java.lang.annotation.Target;
+
+/**
+ * Marks a method argument whose value must be masked when the method invocation is audited.
+ */
+@Target({ ElementType.PARAMETER })
+@Retention(RetentionPolicy.RUNTIME)
+public @interface Sensitive {
+}

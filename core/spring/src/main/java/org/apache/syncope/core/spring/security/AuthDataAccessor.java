@@ -36,6 +36,7 @@ import org.apache.commons.lang3.BooleanUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.math.NumberUtils;
 import org.apache.commons.lang3.mutable.Mutable;
+import org.apache.commons.lang3.mutable.MutableBoolean;
 import org.apache.commons.lang3.mutable.MutableObject;
 import org.apache.syncope.common.keymaster.client.api.ConfParamOps;
 import org.apache.syncope.common.keymaster.client.api.StandardConfParams;
@@ -64,6 +65,7 @@ import org.apache.syncope.core.persistence.api.entity.AccessToken;
 import org.apache.syncope.core.persistence.api.entity.Delegation;
 import org.apache.syncope.core.persistence.api.entity.ExternalResource;
 import org.apache.syncope.core.persistence.api.entity.Realm;
+import org.apache.syncope.core.persistence.api.entity.Role;
 import org.apache.syncope.core.persistence.api.entity.user.User;
 import org.apache.syncope.core.persistence.api.utils.RealmUtils;
 import org.apache.syncope.core.provisioning.api.AuditManager;
@@ -181,10 +183,15 @@ public class AuthDataAccessor {
         realms.addAll(toAdd);
     }
 
-    protected static Set<SyncopeGrantedAuthority> getDelegatedAuthorities(final Delegation delegation) {
+    protected static Set<SyncopeGrantedAuthority> getDelegatedAuthorities(
+            final Delegation delegation, final User delegating) {
+
         Map<String, Set<String>> entForRealms = new HashMap<>();
 
-        delegation.getRoles().forEach(role -> role.getEntitlements().
+        // Roles can be removed from the delegating user after the delegation has been saved:
+        // only roles currently assigned to the delegating user can still be exercised.
+        List<? extends Role> delegatingRoles = delegating.getRoles();
+        delegation.getRoles().stream().filter(delegatingRoles::contains).forEach(role -> role.getEntitlements().
                 forEach(entitlement -> populateEntForRealms(
                         entForRealms, entitlement, role.getRealms().stream().map(Realm::getFullPath).toList())));
 
@@ -273,7 +280,8 @@ public class AuthDataAccessor {
                         "Could not find any registered JWTSSOProvider for issuer " + issuer));
     }
 
-    protected String getDelegationKey(final SyncopeAuthenticationDetails details, final String delegatedKey) {
+    protected String getDelegationKey(
+            final String domain, final SyncopeAuthenticationDetails details, final String delegatedKey) {
         if (details.getDelegatedBy() == null) {
             return null;
         }
@@ -286,11 +294,28 @@ public class AuthDataAccessor {
                     "Delegating user " + details.getDelegatedBy() + " cannot be found");
         }
 
-        LOG.debug("Delegation request: delegating:{}, delegated:{}", delegatingKey, delegatedKey);
-
-        return delegationDAO.findValidFor(delegatingKey, delegatedKey, OffsetDateTime.now()).
+        String delegationKey = delegationDAO.findValidFor(delegatingKey, delegatedKey, OffsetDateTime.now()).
                 orElseThrow(() -> new SessionAuthenticationException(
                         "Delegation by " + delegatingKey + " was requested but none found"));
+
+        // A suspended delegating user must not be able to grant authorities through an existing delegation.
+        User delegating = userDAO.findById(delegatingKey).
+                orElseThrow(() -> new SessionAuthenticationException(
+                        "Delegating user " + delegatingKey + " cannot be found"));
+        if (BooleanUtils.isTrue(delegating.isSuspended())) {
+            throw new DisabledException("Delegating user " + delegating.getUsername() + " is suspended");
+        }
+
+        String[] authStatuses = confParamOps.get(
+                domain, StandardConfParams.AUTHENTICATION_STATUSES, new String[] {}, String[].class);
+        if (!ArrayUtils.contains(authStatuses, delegating.getStatus())) {
+            throw new DisabledException(
+                    "Delegating user " + delegating.getUsername() + " not allowed to authenticate");
+        }
+
+        LOG.debug("Delegation request: delegating:{}, delegated:{}", delegatingKey, delegatedKey);
+
+        return delegationKey;
     }
 
     protected UsernamePasswordAuthResult authenticateAnonymous(final Authentication authentication) {
@@ -482,7 +507,9 @@ public class AuthDataAccessor {
         String delegationKey = null;
         if (passwordVerified && BooleanUtils.isNotFalse(otpVerified)) {
             delegationKey = getDelegationKey(
-                    SyncopeAuthenticationDetails.class.cast(authentication.getDetails()), user.getKey());
+                    domain,
+                    SyncopeAuthenticationDetails.class.cast(authentication.getDetails()),
+                    user.getKey());
 
             if (authorities.isEmpty()) {
                 authorities = getUserAuthorities(user);
@@ -570,33 +597,43 @@ public class AuthDataAccessor {
 
         // Give role entitlements
         userDAO.findAllRoles(user).forEach(role -> role.getEntitlements().
-                forEach(e -> populateEntForRealms(entForRealms, e, role.getRealms().stream().map(Realm::getFullPath).
-                        toList())));
+                forEach(e -> populateEntForRealms(
+                        entForRealms, e, role.getRealms().stream().map(Realm::getFullPath).toList())));
 
         // Give manager entitlements
-        if (userDAO.isManager(user.getKey())) {
+        MutableBoolean manager = new MutableBoolean(false);
+        userDAO.findManagedUsers(user.getKey()).forEach(managedUser -> {
+            USER_MANAGER_ENTITLEMENTS.forEach(e -> populateEntForRealms(
+                    entForRealms, e, Set.of(new RealmUtils.ManagerRealm(
+                            managedUser.getRealm().getFullPath(),
+                            AnyTypeKind.USER,
+                            managedUser.getKey()).output())));
+            manager.setTrue();
+        });
+
+        userDAO.findManagedGroups(user.getKey()).forEach(group -> {
+            GROUP_MANAGER_ENTITLEMENTS.forEach(e -> populateEntForRealms(
+                    entForRealms, e, Set.of(new RealmUtils.ManagerRealm(
+                            group.getRealm().getFullPath(),
+                            AnyTypeKind.GROUP,
+                            group.getKey()).output())));
+            manager.setTrue();
+        });
+
+        userDAO.findManagedAnyObjects(user.getKey()).forEach(anyObject -> {
+            ANYOBJECT_MANAGER_ENTITLEMENTS.apply(anyObject.getType().getKey()).forEach(e -> populateEntForRealms(
+                    entForRealms, e, Set.of(
+                            new RealmUtils.ManagerRealm(
+                                    anyObject.getRealm().getFullPath(),
+                                    AnyTypeKind.ANY_OBJECT,
+                                    anyObject.getKey()).output())));
+            manager.setTrue();
+        });
+
+        if (manager.isTrue()) {
             BASE_MANAGER_ENTITLEMENTS.forEach(e -> populateEntForRealms(
                     entForRealms, e, SyncopeConstants.FULL_ADMIN_REALMS));
         }
-
-        userDAO.findManagedUsers(user.getKey()).forEach(managedUser -> USER_MANAGER_ENTITLEMENTS.
-                forEach(e -> populateEntForRealms(entForRealms, e, Set.of(new RealmUtils.ManagerRealm(
-                        managedUser.getRealm().getFullPath(),
-                        AnyTypeKind.USER,
-                        managedUser.getKey()).output()))));
-
-        userDAO.findManagedGroups(user.getKey()).forEach(group -> GROUP_MANAGER_ENTITLEMENTS.
-                forEach(e -> populateEntForRealms(entForRealms, e, Set.of(new RealmUtils.ManagerRealm(
-                        group.getRealm().getFullPath(),
-                        AnyTypeKind.GROUP,
-                        group.getKey()).output()))));
-
-        userDAO.findManagedAnyObjects(user.getKey()).forEach(anyObject -> ANYOBJECT_MANAGER_ENTITLEMENTS.
-                apply(anyObject.getType().getKey()).forEach(e -> populateEntForRealms(entForRealms, e, Set.of(
-                new RealmUtils.ManagerRealm(
-                        anyObject.getRealm().getFullPath(),
-                        AnyTypeKind.ANY_OBJECT,
-                        anyObject.getKey()).output()))));
 
         return buildAuthorities(entForRealms);
     }
@@ -614,9 +651,15 @@ public class AuthDataAccessor {
                     orElseThrow(() -> new UsernameNotFoundException(
                             "Could not find delegation " + delegationKey));
 
+            // Resolve the delegating user from the database, as the one embedded in the cached delegation
+            // might still expose roles which were removed in the meantime.
+            User delegating = userDAO.findById(delegation.getDelegating().getKey()).
+                    orElseThrow(() -> new UsernameNotFoundException(
+                            "Could not find delegating user for delegation " + delegationKey));
+
             authorities = delegation.getRoles().isEmpty()
-                    ? getUserAuthorities(delegation.getDelegating())
-                    : getDelegatedAuthorities(delegation);
+                    ? getUserAuthorities(delegating)
+                    : getDelegatedAuthorities(delegation, delegating);
         } else {
             User user = userDAO.findByUsername(username).
                     orElseThrow(() -> new UsernameNotFoundException(
@@ -651,7 +694,8 @@ public class AuthDataAccessor {
                             + " for JWT " + authentication.getClaims().getJWTID()));
 
             User user = resolved.user();
-            String delegationKey = getDelegationKey(authentication.getDetails(), user.getKey());
+            String delegationKey = getDelegationKey(
+                    authentication.getDetails().getDomain(), authentication.getDetails(), user.getKey());
             username = user.getUsername();
             authorities = resolved.authorities() == null
                     ? Set.of()

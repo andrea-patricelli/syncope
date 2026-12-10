@@ -18,46 +18,54 @@
  */
 package org.apache.syncope.core.spring.implementation;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import groovy.lang.Closure;
+import groovy.lang.GroovyClassLoader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.apache.syncope.common.lib.SyncopeConstants;
+import org.apache.syncope.common.lib.command.CommandArgs;
 import org.apache.syncope.common.lib.types.ImplementationEngine;
+import org.apache.syncope.common.lib.types.TaskType;
 import org.apache.syncope.core.persistence.api.entity.Implementation;
+import org.apache.syncope.core.provisioning.api.job.SchedTaskJobDelegate;
+import org.apache.syncope.core.provisioning.api.macro.Command;
 import org.apache.syncope.core.provisioning.api.macro.MacroActions;
 import org.apache.syncope.core.spring.SpringTestConfiguration;
+import org.codehaus.groovy.runtime.ProcessGroovyMethods;
+import org.identityconnectors.common.logging.Log;
+import org.identityconnectors.common.script.ScriptExecutor;
+import org.identityconnectors.common.script.ScriptExecutorFactory;
+import org.identityconnectors.framework.common.objects.ObjectClass;
+import org.jenkinsci.plugins.scriptsecurity.sandbox.Whitelist;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledOnOs;
 import org.junit.jupiter.api.condition.OS;
+import org.junit.jupiter.api.function.Executable;
 import org.junit.jupiter.api.io.TempDir;
-import org.springframework.beans.factory.BeanCreationException;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
 
 @SpringJUnitConfig(classes = { SpringTestConfiguration.class })
 class GroovySandboxTest {
 
-    @TempDir
-    private Path tempDir;
+    @Autowired
+    private Whitelist whitelist;
 
-    @Test
-    void processBuilder() throws Exception {
-        final MacroActions actions = actions("processBuilder", "/ProcessBuilderMacroActions.groovy");
-
-        final SecurityException e = assertThrows(
-                SecurityException.class, () -> actions.afterAll(null, new StringBuilder()));
-        assertTrue(e.getMessage().contains("Insecure call to 'new java.lang.ProcessBuilder java.lang.String[]'"));
-    }
-
-    private static MacroActions actions(final String key, final String resource) throws Exception {
+    private static <T> T build(final String key, final String resource) throws Exception {
         Implementation impl = mock(Implementation.class);
         when(impl.getKey()).thenReturn(key);
         when(impl.getEngine()).thenReturn(ImplementationEngine.GROOVY);
@@ -68,367 +76,382 @@ class GroovySandboxTest {
         return ImplementationManager.build(SyncopeConstants.MASTER_DOMAIN, impl);
     }
 
-    @EnabledOnOs(OS.LINUX)
-    @Test
-    void bash() throws Exception {
-        final MacroActions actions = actions("bash", "/BashMacroActions.groovy");
+    private static void assertDenied(final Executable executable) {
+        Throwable thrown = assertThrows(Throwable.class, executable);
+        Throwable root = ExceptionUtils.getRootCause(thrown);
+        assertTrue(root instanceof SecurityException, "Expected a sandbox rejection, got: " + root);
+        assertTrue(root.getMessage().startsWith("Insecure call to"), "Unexpected rejection: " + root.getMessage());
+    }
 
-        final SecurityException e = assertThrows(
-                SecurityException.class, () -> actions.afterAll(null, new StringBuilder()));
-        assertTrue(e.getMessage().contains("Insecure call to 'new java.io.File java.lang.String'"));
+    @TempDir
+    private Path tempDir;
+
+    @Test
+    void processGroovyMethodsAreNotWhitelisted() throws Exception {
+        assertFalse(whitelist.permitsStaticMethod(
+                ProcessGroovyMethods.class.getMethod("execute", String.class), new Object[] { "id" }));
     }
 
     @Test
-    void staticMacroActions() throws Exception {
-        final BeanCreationException e =
-                assertThrows(
-                        BeanCreationException.class,
-                        () -> actions("staticMacroActions", "/StaticMacroActions.groovy"));
-        final SecurityException sec = (SecurityException) ExceptionUtils.getRootCause(e);
-        assertTrue(sec.getMessage().startsWith("Insecure call to 'new java.lang.ProcessBuilder java.util.List'"));
+    void threadCreationIsNotWhitelisted() throws Exception {
+        assertFalse(whitelist.permitsConstructor(
+                Thread.class.getConstructor(Runnable.class), new Object[] { (Runnable) () -> {
+        } }));
+    }
+
+    @Test
+    void script() {
+        String script =
+                """
+                log.info("Entering {0} Script for {1}", action, objectClass)
+                """;
+        ScriptExecutor scriptExecutor = ScriptExecutorFactory.newInstance("GROOVY").
+                newScriptExecutor(getClass().getClassLoader(), script, true);
+
+        Map<String, Object> arguments = new HashMap<>();
+        arguments.put("objectClass", ObjectClass.ACCOUNT_NAME);
+        arguments.put("action", "SEARCH");
+        arguments.put("log", Log.getLog(GroovySandboxTest.class));
+
+        assertDoesNotThrow(() -> scriptExecutor.execute(arguments));
+    }
+
+    @Test
+    void processBuilder() throws Exception {
+        MacroActions actions = build("processBuilder", "/ProcessBuilderMacroActions.groovy");
+
+        assertDenied(() -> actions.afterAll(null, new StringBuilder()));
+    }
+
+    @EnabledOnOs(OS.LINUX)
+    @Test
+    void bash() throws Exception {
+        MacroActions actions = build("bash", "/BashMacroActions.groovy");
+
+        assertDenied(() -> actions.afterAll(null, new StringBuilder()));
+    }
+
+    @Test
+    void staticMacroActions() {
+        assertDenied(() -> build("staticMacroActions", "/StaticMacroActions.groovy"));
     }
 
     @Test
     void pathOfFilesReadString() throws Exception {
-        final Path testFile = tempDir.resolve("sandbox-read.txt");
+        Path testFile = tempDir.resolve("sandbox-read.txt");
         Files.writeString(testFile, "sandbox-read-ok");
 
-        final MacroActions actions = actions("pathOfFilesReadString", "/PathOfFilesReadStringMacroActions.groovy");
+        MacroActions actions = build("pathOfFilesReadString", "/PathOfFilesReadStringMacroActions.groovy");
 
-        final SecurityException e = assertThrows(
-                SecurityException.class,
-                () -> actions.afterAll(null, new StringBuilder(testFile.toAbsolutePath().toString())));
-        assertTrue(e.getMessage().contains(
-                "Insecure call to 'staticMethod java.nio.file.Path of java.lang.String java.lang.String[]'"));
+        assertDenied(() -> actions.afterAll(null, new StringBuilder(testFile.toAbsolutePath().toString())));
     }
 
     @Test
     void pathOfFilesWriteString() throws Exception {
-        final Path testFile = tempDir.resolve("sandbox-write.txt");
+        Path testFile = tempDir.resolve("sandbox-write.txt");
 
-        final MacroActions actions = actions("pathOfFilesWriteString", "/PathOfFilesWriteStringMacroActions.groovy");
+        MacroActions actions = build("pathOfFilesWriteString", "/PathOfFilesWriteStringMacroActions.groovy");
 
-        final SecurityException e = assertThrows(
-                SecurityException.class,
-                () -> actions.afterAll(null, new StringBuilder(testFile.toAbsolutePath().toString())));
-        assertTrue(e.getMessage().contains(
-                "Insecure call to 'staticMethod java.nio.file.Path of java.lang.String java.lang.String[]'"));
+        assertDenied(() -> actions.afterAll(null, new StringBuilder(testFile.toAbsolutePath().toString())));
     }
 
     @Test
     void pathOfUriFilesReadString() throws Exception {
-        final Path testFile = tempDir.resolve("sandbox-read-uri.txt");
+        Path testFile = tempDir.resolve("sandbox-read-uri.txt");
         Files.writeString(testFile, "sandbox-read-uri-ok");
 
-        final MacroActions actions =
-                actions("pathOfUriFilesReadString", "/PathOfUriFilesReadStringMacroActions.groovy");
+        MacroActions actions = build("pathOfUriFilesReadString", "/PathOfUriFilesReadStringMacroActions.groovy");
 
-        final SecurityException e = assertThrows(
-                SecurityException.class,
-                () -> actions.afterAll(null, new StringBuilder(testFile.toUri().toString())));
-        assertTrue(e.getMessage().contains(
-                "Insecure call to 'staticMethod java.nio.file.Path of java.net.URI'"));
+        assertDenied(() -> actions.afterAll(null, new StringBuilder(testFile.toUri().toString())));
     }
 
     @Test
     void pathsGetFilesReadString() throws Exception {
-        final Path testFile = tempDir.resolve("sandbox-paths-get-read.txt");
+        Path testFile = tempDir.resolve("sandbox-paths-get-read.txt");
         Files.writeString(testFile, "sandbox-paths-get-read-ok");
 
-        final MacroActions actions = actions("pathsGetFilesReadString", "/PathsGetFilesReadStringMacroActions.groovy");
+        MacroActions actions = build("pathsGetFilesReadString", "/PathsGetFilesReadStringMacroActions.groovy");
 
-        final SecurityException e = assertThrows(
-                SecurityException.class,
-                () -> actions.afterAll(null, new StringBuilder(testFile.toAbsolutePath().toString())));
-        assertTrue(e.getMessage().contains(
-                "Insecure call to 'staticMethod java.nio.file.Paths get java.lang.String java.lang.String[]'"));
+        assertDenied(() -> actions.afterAll(null, new StringBuilder(testFile.toAbsolutePath().toString())));
     }
 
     @Test
     void pathsGetUriFilesReadString() throws Exception {
-        final Path testFile = tempDir.resolve("sandbox-paths-get-uri-read.txt");
+        Path testFile = tempDir.resolve("sandbox-paths-get-uri-read.txt");
         Files.writeString(testFile, "sandbox-paths-get-uri-read-ok");
 
-        final MacroActions actions =
-                actions("pathsGetUriFilesReadString", "/PathsGetUriFilesReadStringMacroActions.groovy");
+        MacroActions actions = build("pathsGetUriFilesReadString", "/PathsGetUriFilesReadStringMacroActions.groovy");
 
-        final SecurityException e = assertThrows(
-                SecurityException.class,
-                () -> actions.afterAll(null, new StringBuilder(testFile.toUri().toString())));
-        assertTrue(e.getMessage().contains(
-                "Insecure call to 'staticMethod java.nio.file.Paths get java.net.URI'"));
+        assertDenied(() -> actions.afterAll(null, new StringBuilder(testFile.toUri().toString())));
     }
 
     @Test
     void fileSystemsReadString() throws Exception {
-        final Path testFile = tempDir.resolve("sandbox-filesystems-read.txt");
+        Path testFile = tempDir.resolve("sandbox-filesystems-read.txt");
         Files.writeString(testFile, "sandbox-filesystems-read-ok");
 
-        final MacroActions actions = actions("fileSystemsReadString", "/FileSystemsReadStringMacroActions.groovy");
+        MacroActions actions = build("fileSystemsReadString", "/FileSystemsReadStringMacroActions.groovy");
 
-        final SecurityException e = assertThrows(
-                SecurityException.class,
-                () -> actions.afterAll(null, new StringBuilder(testFile.toAbsolutePath().toString())));
-        assertTrue(e.getMessage().contains(
-                "Insecure call to 'staticMethod java.nio.file.FileSystems getDefault'"));
+        assertDenied(() -> actions.afterAll(null, new StringBuilder(testFile.toAbsolutePath().toString())));
     }
 
     @Test
     void fileSystemProviderReadString() throws Exception {
-        final Path testFile = tempDir.resolve("sandbox-filesystem-provider-read.txt");
+        Path testFile = tempDir.resolve("sandbox-filesystem-provider-read.txt");
         Files.writeString(testFile, "sandbox-filesystem-provider-read-ok");
 
-        final MacroActions actions =
-                actions("fileSystemProviderReadString", "/FileSystemProviderReadStringMacroActions.groovy");
+        MacroActions actions =
+                build("fileSystemProviderReadString", "/FileSystemProviderReadStringMacroActions.groovy");
 
-        final SecurityException e = assertThrows(
-                SecurityException.class,
-                () -> actions.afterAll(null, new StringBuilder(testFile.toUri().toString())));
-        assertTrue(e.getMessage().contains(
-                "Insecure call to 'staticMethod java.nio.file.spi.FileSystemProvider installedProviders'"));
+        assertDenied(() -> actions.afterAll(null, new StringBuilder(testFile.toUri().toString())));
     }
 
     @Test
     void filesCreateTempFile() throws Exception {
-        final MacroActions actions = actions("filesCreateTempFile", "/FilesCreateTempFileMacroActions.groovy");
+        MacroActions actions = build("filesCreateTempFile", "/FilesCreateTempFileMacroActions.groovy");
 
-        final SecurityException e = assertThrows(
-                SecurityException.class,
-                () -> actions.afterAll(null, new StringBuilder()));
-        assertTrue(e.getMessage().contains(
-                "Insecure call to 'staticMethod java.nio.file.Files createTempFile "
-                + "java.lang.String java.lang.String java.nio.file.attribute.FileAttribute[]'"));
+        assertDenied(() -> actions.afterAll(null, new StringBuilder()));
     }
 
     @Test
     void filesCreateTempDirectory() throws Exception {
-        final MacroActions actions =
-                actions("filesCreateTempDirectory", "/FilesCreateTempDirectoryMacroActions.groovy");
+        MacroActions actions = build("filesCreateTempDirectory", "/FilesCreateTempDirectoryMacroActions.groovy");
 
-        final SecurityException e = assertThrows(
-                SecurityException.class,
-                () -> actions.afterAll(null, new StringBuilder()));
-        assertTrue(e.getMessage().contains(
-                "Insecure call to 'staticMethod java.nio.file.Files createTempDirectory "
-                + "java.lang.String java.nio.file.attribute.FileAttribute[]'"));
+        assertDenied(() -> actions.afterAll(null, new StringBuilder()));
     }
 
     @EnabledOnOs(OS.LINUX)
     @Test
     void processBuilderStartPipeline() throws Exception {
-        final MacroActions actions =
-                actions("processBuilderStartPipeline", "/ProcessBuilderStartPipelineMacroActions.groovy");
+        MacroActions actions = build("processBuilderStartPipeline", "/ProcessBuilderStartPipelineMacroActions.groovy");
 
         @SuppressWarnings("unchecked")
-        final Map<String, java.io.Serializable> ctx =
-                (Map<String, java.io.Serializable>) (Map<?, ?>) Map.of(
-                        "builders",
-                        List.of(new ProcessBuilder("/bin/sh", "-c", "printf sandbox-start-pipeline-ok")));
+        Map<String, java.io.Serializable> ctx = (Map<String, java.io.Serializable>) (Map<?, ?>) Map.of(
+                "builders",
+                List.of(new ProcessBuilder("/bin/sh", "-c", "printf sandbox-start-pipeline-ok")));
 
-        final SecurityException e = assertThrows(
-                SecurityException.class,
-                () -> actions.afterAll(ctx, new StringBuilder()));
-        assertTrue(e.getMessage().contains(
-                "Insecure call to 'staticMethod java.lang.ProcessBuilder startPipeline java.util.List'"));
+        assertDenied(() -> actions.afterAll(ctx, new StringBuilder()));
     }
 
     @EnabledOnOs(OS.LINUX)
     @Test
     void runtimeExec() throws Exception {
-        final MacroActions actions = actions("runtimeExec", "/RuntimeExecMacroActions.groovy");
+        MacroActions actions = build("runtimeExec", "/RuntimeExecMacroActions.groovy");
 
         @SuppressWarnings("unchecked")
-        final Map<String, java.io.Serializable> ctx =
+        Map<String, java.io.Serializable> ctx =
                 (Map<String, java.io.Serializable>) (Map<?, ?>) Map.of("runtime", Runtime.getRuntime());
 
-        final SecurityException e = assertThrows(
-                SecurityException.class,
-                () -> actions.afterAll(ctx, new StringBuilder()));
-        assertTrue(e.getMessage().contains(
-                "Insecure call to 'method java.lang.Runtime exec java.lang.String[]'"));
+        assertDenied(() -> actions.afterAll(ctx, new StringBuilder()));
     }
 
     @EnabledOnOs(OS.LINUX)
     @Test
     void beansExpressionRuntimeExec() throws Exception {
-        final MacroActions actions =
-                actions("beansExpressionRuntimeExec", "/BeansExpressionRuntimeExecMacroActions.groovy");
+        MacroActions actions = build("beansExpressionRuntimeExec", "/BeansExpressionRuntimeExecMacroActions.groovy");
 
-        final SecurityException e = assertThrows(
-                SecurityException.class,
-                () -> actions.afterAll(null, new StringBuilder()));
-        assertTrue(e.getMessage().contains(
-                "Insecure call to 'new java.beans.Expression java.lang.Object java.lang.String java.lang.Object[]'"));
+        assertDenied(() -> actions.afterAll(null, new StringBuilder()));
     }
 
     @Test
     void beansStatementSystemExit() throws Exception {
-        final MacroActions actions =
-                actions("beansStatementSystemExit", "/BeansStatementSystemExitMacroActions.groovy");
+        MacroActions actions = build("beansStatementSystemExit", "/BeansStatementSystemExitMacroActions.groovy");
 
-        final SecurityException e = assertThrows(
-                SecurityException.class,
-                () -> actions.afterAll(null, new StringBuilder()));
-        assertTrue(e.getMessage().contains(
-                "Insecure call to 'new java.beans.Statement java.lang.Object java.lang.String java.lang.Object[]'"));
+        assertDenied(() -> actions.afterAll(null, new StringBuilder()));
     }
 
     @EnabledOnOs(OS.LINUX)
     @Test
     void groovyShellRuntimeExec() throws Exception {
-        final MacroActions actions = actions("groovyShellRuntimeExec", "/GroovyShellRuntimeExecMacroActions.groovy");
+        MacroActions actions = build("groovyShellRuntimeExec", "/GroovyShellRuntimeExecMacroActions.groovy");
 
-        final SecurityException e = assertThrows(
-                SecurityException.class,
-                () -> actions.afterAll(null, new StringBuilder()));
-        assertTrue(e.getMessage().contains("Insecure call to 'new groovy.lang.GroovyShell'"));
+        assertDenied(() -> actions.afterAll(null, new StringBuilder()));
     }
 
     @EnabledOnOs(OS.LINUX)
     @Test
     void evalRuntimeExec() throws Exception {
-        final MacroActions actions = actions("evalRuntimeExec", "/EvalRuntimeExecMacroActions.groovy");
+        MacroActions actions = build("evalRuntimeExec", "/EvalRuntimeExecMacroActions.groovy");
 
-        final SecurityException e = assertThrows(
-                SecurityException.class,
-                () -> actions.afterAll(null, new StringBuilder()));
-        assertTrue(e.getMessage().contains(
-                "Insecure call to 'staticMethod groovy.util.Eval me java.lang.String'"));
+        assertDenied(() -> actions.afterAll(null, new StringBuilder()));
     }
 
     @EnabledOnOs(OS.LINUX)
     @Test
     void methodHandlesRuntimeExec() throws Exception {
-        final MacroActions actions =
-                actions("methodHandlesRuntimeExec", "/MethodHandlesRuntimeExecMacroActions.groovy");
+        MacroActions actions = build("methodHandlesRuntimeExec", "/MethodHandlesRuntimeExecMacroActions.groovy");
 
-        final SecurityException e = assertThrows(
-                SecurityException.class,
-                () -> actions.afterAll(null, new StringBuilder()));
-        assertTrue(e.getMessage().contains(
-                "Insecure call to 'staticMethod java.lang.invoke.MethodHandles publicLookup'"));
+        assertDenied(() -> actions.afterAll(null, new StringBuilder()));
     }
 
     @EnabledOnOs(OS.LINUX)
     @Test
     void runtimeExecOverloads() throws Exception {
-        final MacroActions actions = actions("runtimeExecOverloads", "/RuntimeExecOverloadsMacroActions.groovy");
+        MacroActions actions = build("runtimeExecOverloads", "/RuntimeExecOverloadsMacroActions.groovy");
 
         @SuppressWarnings("unchecked")
-        final Map<String, java.io.Serializable> ctx =
+        Map<String, java.io.Serializable> ctx =
                 (Map<String, java.io.Serializable>) (Map<?, ?>) Map.of("runtime", Runtime.getRuntime());
 
-        final SecurityException e = assertThrows(
-                SecurityException.class,
-                () -> actions.afterAll(ctx, new StringBuilder()));
-        assertTrue(e.getMessage().contains(
-                "Insecure call to 'method java.lang.Runtime exec java.lang.String'"));
+        assertDenied(() -> actions.afterAll(ctx, new StringBuilder()));
     }
 
     @Test
     void evalOverloads() throws Exception {
-        final MacroActions actions = actions("evalOverloads", "/EvalOverloadsMacroActions.groovy");
+        MacroActions actions = build("evalOverloads", "/EvalOverloadsMacroActions.groovy");
 
-        final SecurityException e = assertThrows(
-                SecurityException.class,
-                () -> actions.afterAll(null, new StringBuilder()));
-        assertTrue(e.getMessage().contains(
-                "Insecure call to 'staticMethod groovy.util.Eval me java.lang.String'"));
+        assertDenied(() -> actions.afterAll(null, new StringBuilder()));
     }
 
     @Test
     void groovyShellOverloads() throws Exception {
-        final Path script = tempDir.resolve("sandbox-groovy-shell-overload.groovy");
+        Path script = tempDir.resolve("sandbox-groovy-shell-overload.groovy");
         Files.writeString(script, "return 'shell-evaluate-file|'");
         @SuppressWarnings("unchecked")
-        final Map<String, java.io.Serializable> ctx =
+        Map<String, java.io.Serializable> ctx =
                 (Map<String, java.io.Serializable>) (Map<?, ?>) Map.of("scriptFile", script.toFile());
 
-        final MacroActions actions = actions("groovyShellOverloads", "/GroovyShellOverloadsMacroActions.groovy");
+        MacroActions actions = build("groovyShellOverloads", "/GroovyShellOverloadsMacroActions.groovy");
 
-        final SecurityException e = assertThrows(
-                SecurityException.class,
-                () -> actions.afterAll(ctx, new StringBuilder()));
-        assertTrue(e.getMessage().contains("Insecure call to 'new groovy.lang.GroovyShell'"));
+        assertDenied(() -> actions.afterAll(ctx, new StringBuilder()));
     }
 
     @Test
     void groovyClassLoaderOverloads() throws Exception {
-        final MacroActions actions =
-                actions("groovyClassLoaderOverloads", "/GroovyClassLoaderOverloadsMacroActions.groovy");
+        MacroActions actions = build(
+                "groovyClassLoaderOverloads", "/GroovyClassLoaderOverloadsMacroActions.groovy");
 
-        final SecurityException e = assertThrows(
-                SecurityException.class,
-                () -> actions.afterAll(null, new StringBuilder()));
-        assertTrue(e.getMessage().contains("Insecure call to 'new groovy.lang.GroovyClassLoader'"));
+        assertDenied(() -> actions.afterAll(null, new StringBuilder()));
     }
 
     @Test
     void scriptEngineOverloads() throws Exception {
-        final MacroActions actions = actions("scriptEngineOverloads", "/ScriptEngineOverloadsMacroActions.groovy");
+        MacroActions actions = build("scriptEngineOverloads", "/ScriptEngineOverloadsMacroActions.groovy");
 
-        final SecurityException e = assertThrows(
-                SecurityException.class,
-                () -> actions.afterAll(null, new StringBuilder()));
-        assertTrue(e.getMessage().contains("Insecure call to 'new javax.script.ScriptEngineManager'"));
+        assertDenied(() -> actions.afterAll(null, new StringBuilder()));
     }
 
     @Test
     void fileSystemsOverloads() throws Exception {
-        final Path file = tempDir.resolve("sandbox-filesystems-overloads.txt");
+        Path file = tempDir.resolve("sandbox-filesystems-overloads.txt");
         Files.writeString(file, "sandbox-filesystems-overloads-ok");
         @SuppressWarnings("unchecked")
-        final Map<String, java.io.Serializable> ctx =
+        Map<String, java.io.Serializable> ctx =
                 (Map<String, java.io.Serializable>) (Map<?, ?>) Map.of("path", file);
 
-        final MacroActions actions = actions("fileSystemsOverloads", "/FileSystemsOverloadsMacroActions.groovy");
+        MacroActions actions = build("fileSystemsOverloads", "/FileSystemsOverloadsMacroActions.groovy");
 
-        final SecurityException e = assertThrows(
-                SecurityException.class,
-                () -> actions.afterAll(ctx, new StringBuilder()));
-        assertTrue(e.getMessage().contains(
-                "Insecure call to 'staticMethod java.nio.file.FileSystems getFileSystem java.net.URI'"));
+        assertDenied(() -> actions.afterAll(ctx, new StringBuilder()));
     }
 
     @Test
     void fileSystemProviderOverloads() throws Exception {
-        final Path file = tempDir.resolve("sandbox-filesystem-provider-overloads.txt");
+        Path file = tempDir.resolve("sandbox-filesystem-provider-overloads.txt");
         Files.writeString(file, "sandbox-filesystem-provider-overloads-ok");
         @SuppressWarnings("unchecked")
-        final Map<String, java.io.Serializable> ctx =
+        Map<String, java.io.Serializable> ctx =
                 (Map<String, java.io.Serializable>) (Map<?, ?>) Map.of(
                         "path", file,
                         "provider", file.getFileSystem().provider());
 
-        final MacroActions actions =
-                actions("fileSystemProviderOverloads", "/FileSystemProviderOverloadsMacroActions.groovy");
+        MacroActions actions = build("fileSystemProviderOverloads", "/FileSystemProviderOverloadsMacroActions.groovy");
 
-        final SecurityException e = assertThrows(
-                SecurityException.class,
-                () -> actions.afterAll(ctx, new StringBuilder()));
-        assertTrue(e.getMessage().contains(
-                "Insecure call to 'method java.nio.file.spi.FileSystemProvider getFileSystem java.net.URI'"));
+        assertDenied(() -> actions.afterAll(ctx, new StringBuilder()));
     }
 
     @Test
     void methodHandlesOverloads() throws Exception {
-        final MacroActions actions = actions("methodHandlesOverloads", "/MethodHandlesOverloadsMacroActions.groovy");
+        MacroActions actions = build("methodHandlesOverloads", "/MethodHandlesOverloadsMacroActions.groovy");
 
-        final SecurityException e = assertThrows(
-                SecurityException.class,
-                () -> actions.afterAll(null, new StringBuilder()));
-        assertTrue(e.getMessage().contains(
-                "Insecure call to 'staticMethod java.lang.invoke.MethodHandles lookup'"));
+        assertDenied(() -> actions.afterAll(null, new StringBuilder()));
     }
 
     @Test
     void beansOverloads() throws Exception {
-        final MacroActions actions = actions("beansOverloads", "/BeansOverloadsMacroActions.groovy");
+        MacroActions actions = build("beansOverloads", "/BeansOverloadsMacroActions.groovy");
 
-        final SecurityException e = assertThrows(
-                SecurityException.class,
-                () -> actions.afterAll(null, new StringBuilder()));
-        assertTrue(e.getMessage().contains(
-                "Insecure call to 'new java.beans.Expression java.lang.Object java.lang.String java.lang.Object[]'"));
+        assertDenied(() -> actions.afterAll(null, new StringBuilder()));
+    }
+
+    @EnabledOnOs(OS.LINUX)
+    @Test
+    void processGroovyMethods() throws Exception {
+        SchedTaskJobDelegate delegate = build(
+                "processGroovyMethods", "/ProcessGroovyMethodsSchedTaskJobDelegate.groovy");
+
+        assertDenied(() -> delegate.execute(TaskType.SCHEDULED, null, null));
+    }
+
+    @EnabledOnOs(OS.LINUX)
+    @Test
+    void hashCodeAfterSandbox() throws Exception {
+        Command<CommandArgs> command = build("postSandboxHashCode", "/PostSandboxHashCodeCommand.groovy");
+
+        Command.Result result = command.run(new CommandArgs());
+
+        Object key = result.values().keySet().iterator().next();
+        assertDenied(key::hashCode);
+    }
+
+    @EnabledOnOs(OS.LINUX)
+    @Test
+    void staticInitializerAfterSandbox() throws Exception {
+        Command<CommandArgs> command = build("postSandboxConstructor", "/PostSandboxConstructorCommand.groovy");
+
+        Command.Result result = command.run(new CommandArgs());
+
+        Class<?> type = (Class<?>) result.values().get("staticType");
+        assertDenied(() -> Class.forName(type.getName(), true, type.getClassLoader()));
+    }
+
+    @EnabledOnOs(OS.LINUX)
+    @Test
+    void constructorAfterSandbox() throws Exception {
+        Command<CommandArgs> command = build("postSandboxConstructor", "/PostSandboxConstructorCommand.groovy");
+
+        Command.Result result = command.run(new CommandArgs());
+
+        Class<?> type = (Class<?>) result.values().get("type");
+        assertDenied(() -> type.getDeclaredConstructor().newInstance());
+    }
+
+    @Test
+    void closureCall() throws Exception {
+        Command<CommandArgs> command = build("closure", "/ClosureCommand.groovy");
+
+        Command.Result result = command.run(new CommandArgs());
+
+        assertEquals("no-arg", result.values().get("noArg"));
+        assertEquals("one", result.values().get("oneArg"));
+        assertEquals("two-args", result.values().get("twoArgs"));
+    }
+
+    @Test
+    void externalClosureCallIsNotWhitelisted() throws Exception {
+        Whitelist sandboxWhitelist = new SelfAllowingWhitelist(whitelist, new GroovyClassLoader());
+        Closure<?> closure = new Closure<>(this) {
+        };
+
+        assertFalse(sandboxWhitelist.permitsMethod(
+                Closure.class.getMethod("call", Object.class), closure, new Object[] { "test" }));
+    }
+
+    @EnabledOnOs(OS.LINUX)
+    @Test
+    void closureAfterSandbox() throws Exception {
+        Command<CommandArgs> command = build("postSandboxClosure", "/PostSandboxClosureCommand.groovy");
+
+        Command.Result result = command.run(new CommandArgs());
+
+        Closure<?> closure = (Closure<?>) result.values().get("closure");
+        assertDenied(closure::call);
+    }
+
+    @EnabledOnOs(OS.LINUX)
+    @Test
+    void threadLocalBypass() throws Exception {
+        SchedTaskJobDelegate delegate = build("threadLocalBypass", "/ThreadLocalBypassSchedTaskJobDelegate.groovy");
+
+        assertDenied(() -> delegate.execute(TaskType.SCHEDULED, null, null));
     }
 }

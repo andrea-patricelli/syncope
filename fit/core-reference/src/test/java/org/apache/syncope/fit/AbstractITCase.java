@@ -21,6 +21,8 @@ package org.apache.syncope.fit;
 import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.fail;
+import static org.mockito.Mockito.mock;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -178,6 +180,8 @@ import org.apache.syncope.common.rest.api.service.wa.MfaTrustStorageService;
 import org.apache.syncope.common.rest.api.service.wa.WAConfigService;
 import org.apache.syncope.common.rest.api.service.wa.WebAuthnRegistrationService;
 import org.apache.syncope.core.persistence.api.EncryptorManager;
+import org.apache.syncope.core.spring.security.ConnIdEncryptorLoader;
+import org.apache.syncope.core.spring.security.DefaultCredentialChecker;
 import org.apache.syncope.core.spring.security.DefaultEncryptorManager;
 import org.apache.syncope.core.spring.security.SecurityProperties;
 import org.apache.syncope.fit.AbstractITCase.KeymasterInitializer;
@@ -228,6 +232,8 @@ public abstract class AbstractITCase {
     protected static final String ADMIN_UNAME = "admin";
 
     protected static final String ADMIN_PWD = "password";
+
+    protected static final String DEFAULT_PASSWORD = "password123";
 
     protected static final String ADDRESS = "http://localhost:9080/syncope/rest";
 
@@ -994,6 +1000,15 @@ public abstract class AbstractITCase {
         oidcrpTO.setRefreshTokenTimeToKill("P14D");
         oidcrpTO.setDeviceTokenTimeToKill("PT5M");
 
+        oidcrpTO.setRenewRefreshToken(true);
+        oidcrpTO.setIdTokenTimeToKill("PT5M");
+        oidcrpTO.setAuthorizationCodeTimeToLive("PT30S");
+        oidcrpTO.getAudience().add("https://api.apache.org");
+        oidcrpTO.getTokenExchangeAllowedResources().add("https://api\\.example\\.org/.*");
+        oidcrpTO.getTokenExchangeAllowedAudience().add("service-[0-9]+");
+        oidcrpTO.getTokenExchangeAllowedTokenTypes().add("urn:ietf:params:oauth:token-type:access_token");
+        oidcrpTO.getTokenExchangeAllowedActorTokenTypes().add("urn:ietf:params:oauth:token-type:access_token");
+        oidcrpTO.getTokenExchangeRequiredActorTokenAttributes().put("service", List.of("api-.*", " backend "));
         return oidcrpTO;
     }
 
@@ -1203,11 +1218,24 @@ public abstract class AbstractITCase {
     @Autowired
     protected DataSource testDataSource;
 
-    protected final EncryptorManager encryptorManager;
+    protected EncryptorManager encryptorManager;
 
     protected AbstractITCase() {
         SecurityProperties securityProperties = new SecurityProperties();
+        securityProperties.setProductionMode(false);
         securityProperties.setAesSecretKey(StringUtils.EMPTY);
-        encryptorManager = new DefaultEncryptorManager(securityProperties);
+
+        try (InputStream propStream = getClass().getResourceAsStream("/test.properties")) {
+            Properties props = new Properties();
+            props.load(propStream);
+            securityProperties.setConnIdEncKey(props.getProperty("connIdEncKey"));
+
+            new ConnIdEncryptorLoader(securityProperties, mock(DefaultCredentialChecker.class)).load();
+
+            encryptorManager = new DefaultEncryptorManager(
+                    new DefaultCredentialChecker("", "", "", "", "", false), securityProperties);
+        } catch (IOException e) {
+            fail(e.getMessage(), e);
+        }
     }
 }

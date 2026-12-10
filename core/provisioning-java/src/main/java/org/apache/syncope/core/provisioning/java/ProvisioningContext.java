@@ -161,6 +161,8 @@ import org.apache.syncope.core.provisioning.java.pushpull.InboundMatcher;
 import org.apache.syncope.core.provisioning.java.pushpull.LiveSyncTaskSaver;
 import org.apache.syncope.core.provisioning.java.pushpull.OutboundMatcher;
 import org.apache.syncope.core.provisioning.java.utils.ConnObjectUtils;
+import org.apache.syncope.core.spring.security.AccessTokenManager;
+import org.apache.syncope.core.spring.security.AuthDataAccessor;
 import org.apache.syncope.core.spring.security.DefaultCredentialChecker;
 import org.apache.syncope.core.spring.security.PasswordGenerator;
 import org.apache.syncope.core.spring.security.SecurityProperties;
@@ -498,6 +500,7 @@ public class ProvisioningContext {
             final TaskDataBinder taskDataBinder,
             final OutboundMatcher outboundMatcher,
             final PlainAttrValidationManager validator,
+            final AuthDataAccessor authDataAccessor,
             final ApplicationEventPublisher publisher) {
 
         return new PriorityPropagationTaskExecutor(
@@ -514,6 +517,7 @@ public class ProvisioningContext {
                 outboundMatcher,
                 validator,
                 publisher,
+                authDataAccessor,
                 propagationTaskExecutorAsyncExecutor);
     }
 
@@ -523,13 +527,15 @@ public class ProvisioningContext {
             final UserWorkflowAdapter uwfAdapter,
             final PropagationManager propagationManager,
             final PropagationTaskExecutor taskExecutor,
-            final UserDAO userDAO) {
+            final UserDAO userDAO,
+            final AccessTokenManager accessTokenManager) {
 
         return new DefaultUserProvisioningManager(
                 uwfAdapter,
                 propagationManager,
                 taskExecutor,
-                userDAO);
+                userDAO,
+                accessTokenManager);
     }
 
     @ConditionalOnMissingBean
@@ -719,7 +725,8 @@ public class ProvisioningContext {
             final IntAttrNameParser intAttrNameParser,
             final OutboundMatcher outboundMatcher,
             final PlainAttrValidationManager validator,
-            final JexlTools jexlTools) {
+            final JexlTools jexlTools,
+            final AccessTokenManager accessTokenManager) {
 
         return new AnyObjectDataBinderImpl(
                 anyTypeDAO,
@@ -738,7 +745,8 @@ public class ProvisioningContext {
                 intAttrNameParser,
                 outboundMatcher,
                 validator,
-                jexlTools);
+                jexlTools,
+                accessTokenManager);
     }
 
     @ConditionalOnMissingBean
@@ -755,19 +763,15 @@ public class ProvisioningContext {
     @ConditionalOnMissingBean
     @Bean
     public AnyTypeDataBinder anyTypeDataBinder(
-            final EntityFactory entityFactory,
-            final SecurityProperties securityProperties,
-            final EncryptorManager encryptorManager,
+            final AccessTokenManager accessTokenManager,
             final AnyTypeDAO anyTypeDAO,
             final AnyTypeClassDAO anyTypeClassDAO,
-            final AccessTokenDAO accessTokenDAO) {
+            final EntityFactory entityFactory) {
 
         return new AnyTypeDataBinderImpl(
-                securityProperties,
-                encryptorManager,
+                accessTokenManager,
                 anyTypeDAO,
                 anyTypeClassDAO,
-                accessTokenDAO,
                 entityFactory);
     }
 
@@ -863,7 +867,8 @@ public class ProvisioningContext {
             final IntAttrNameParser intAttrNameParser,
             final OutboundMatcher outboundMatcher,
             final PlainAttrValidationManager validator,
-            final JexlTools jexlTools) {
+            final JexlTools jexlTools,
+            final AccessTokenManager accessTokenManager) {
 
         return new GroupDataBinderImpl(
                 anyTypeDAO,
@@ -883,7 +888,8 @@ public class ProvisioningContext {
                 outboundMatcher,
                 searchCondVisitor,
                 validator,
-                jexlTools);
+                jexlTools,
+                accessTokenManager);
     }
 
     @ConditionalOnMissingBean
@@ -1081,6 +1087,7 @@ public class ProvisioningContext {
             final ExternalResourceDAO resourceDAO,
             final TaskExecDAO taskExecDAO,
             final AnyTypeDAO anyTypeDAO,
+            final UserDAO userDAO,
             final ImplementationDAO implementationDAO,
             final SyncopeTaskScheduler scheduler,
             final TemplateUtils templateUtils) {
@@ -1090,6 +1097,7 @@ public class ProvisioningContext {
                 resourceDAO,
                 taskExecDAO,
                 anyTypeDAO,
+                userDAO,
                 implementationDAO,
                 entityFactory,
                 scheduler,
@@ -1122,7 +1130,8 @@ public class ProvisioningContext {
             final AccessTokenDAO accessTokenDAO,
             final DelegationDAO delegationDAO,
             final ConfParamOps confParamOps,
-            final JexlTools jexlTools) {
+            final JexlTools jexlTools,
+            final AccessTokenManager accessTokenManager) {
 
         return new UserDataBinderImpl(
                 anyTypeDAO,
@@ -1147,7 +1156,8 @@ public class ProvisioningContext {
                 delegationDAO,
                 confParamOps,
                 securityProperties,
-                jexlTools);
+                jexlTools,
+                accessTokenManager);
     }
 
     @ConditionalOnMissingBean

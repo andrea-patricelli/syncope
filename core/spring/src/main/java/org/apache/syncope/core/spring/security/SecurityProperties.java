@@ -150,6 +150,8 @@ public class SecurityProperties {
         }
     }
 
+    private boolean productionMode = true;
+
     private String adminUser;
 
     private String adminPassword;
@@ -170,7 +172,9 @@ public class SecurityProperties {
 
     private String aesSecretKey;
 
-    private String groovyBlacklist = "classpath:META-INF/groovy.blacklist";
+    private String connIdEncKey;
+
+    private String groovyWhitelist = "classpath:META-INF/groovy.whitelist";
 
     private final ThrottleProperties authenticationThrottle = new ThrottleProperties();
 
@@ -181,6 +185,14 @@ public class SecurityProperties {
     private final AuthenticationErrorProperties authenticationError = new AuthenticationErrorProperties();
 
     private final DigesterProperties digester = new DigesterProperties();
+
+    public boolean isProductionMode() {
+        return productionMode;
+    }
+
+    public void setProductionMode(final boolean productionMode) {
+        this.productionMode = productionMode;
+    }
 
     public String getAdminUser() {
         return adminUser;
@@ -262,12 +274,20 @@ public class SecurityProperties {
         this.aesSecretKey = secretKey;
     }
 
-    public String getGroovyBlacklist() {
-        return groovyBlacklist;
+    public String getConnIdEncKey() {
+        return connIdEncKey;
     }
 
-    public void setGroovyBlacklist(final String groovyBlacklist) {
-        this.groovyBlacklist = groovyBlacklist;
+    public void setConnIdEncKey(final String connIdEncKey) {
+        this.connIdEncKey = connIdEncKey;
+    }
+
+    public String getGroovyWhitelist() {
+        return groovyWhitelist;
+    }
+
+    public void setGroovyWhitelist(final String groovyWhitelist) {
+        this.groovyWhitelist = groovyWhitelist;
     }
 
     public SecurityProperties.ThrottleProperties getAuthenticationThrottle() {

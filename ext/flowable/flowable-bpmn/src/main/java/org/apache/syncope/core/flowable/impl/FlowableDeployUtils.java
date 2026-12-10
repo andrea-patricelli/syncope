@@ -20,9 +20,7 @@ package org.apache.syncope.core.flowable.impl;
 
 import com.fasterxml.jackson.databind.json.JsonMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import java.io.ByteArrayInputStream;
 import java.io.InputStream;
-import java.io.InputStreamReader;
 import javax.xml.stream.XMLInputFactory;
 import javax.xml.stream.XMLStreamException;
 import javax.xml.stream.XMLStreamReader;
@@ -52,8 +50,7 @@ public final class FlowableDeployUtils {
             final ProcessEngine engine, final String resourceName, final byte[] definition) {
 
         try {
-            return engine.getRepositoryService().createDeployment().
-                    addInputStream(resourceName, new ByteArrayInputStream(definition)).deploy();
+            return engine.getRepositoryService().createDeployment().addBytes(resourceName, definition).deploy();
         } catch (FlowableException e) {
             throw new WorkflowException("While importing " + resourceName, e);
         }
@@ -62,10 +59,9 @@ public final class FlowableDeployUtils {
     public static void deployModel(final ProcessEngine engine, final ProcessDefinition procDef) {
         XMLStreamReader xtr = null;
         try (InputStream bpmnStream = engine.getRepositoryService().
-                getResourceAsStream(procDef.getDeploymentId(), procDef.getResourceName());
-             InputStreamReader isr = new InputStreamReader(bpmnStream)) {
+                getResourceAsStream(procDef.getDeploymentId(), procDef.getResourceName())) {
 
-            xtr = XML_INPUT_FACTORY.createXMLStreamReader(isr);
+            xtr = XML_INPUT_FACTORY.createXMLStreamReader(bpmnStream);
             BpmnModel bpmnModel = new BpmnXMLConverter().convertToBpmnModel(xtr);
 
             Model model = engine.getRepositoryService().newModel();

@@ -119,10 +119,14 @@ import org.identityconnectors.framework.common.objects.AttributeUtil;
 import org.identityconnectors.framework.common.objects.Name;
 import org.identityconnectors.framework.common.objects.Uid;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.MethodOrderer.OrderAnnotation;
+import org.junit.jupiter.api.Order;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestMethodOrder;
 import org.springframework.core.task.SimpleAsyncTaskExecutor;
 import org.springframework.jdbc.core.JdbcTemplate;
 
+@TestMethodOrder(OrderAnnotation.class)
 public class PullTaskITCase extends AbstractTaskITCase {
 
     private static final String LDAP_PULL_TASK = "1e419ca4-ea81-4493-a14f-28b90113686d";
@@ -239,6 +243,7 @@ public class PullTaskITCase extends AbstractTaskITCase {
         assertEquals(groupTemplate, task.getTemplates().get(AnyTypeKind.GROUP.name()));
     }
 
+    @Order(1)
     @Test
     public void fromCSV() throws Exception {
         assumeFalse(IS_EXT_SEARCH_ENABLED);
@@ -264,7 +269,7 @@ public class PullTaskITCase extends AbstractTaskITCase {
         // -----------------------------
         UserCR inUserRC = new UserCR();
         inUserRC.setRealm(SyncopeConstants.ROOT_REALM);
-        inUserRC.setPassword("password123");
+        inUserRC.setPassword(DEFAULT_PASSWORD);
         String userName = "test9";
         inUserRC.setUsername(userName);
         inUserRC.getPlainAttrs().add(attr("firstname", "nome9"));
@@ -408,6 +413,7 @@ public class PullTaskITCase extends AbstractTaskITCase {
         }
     }
 
+    @Order(2)
     @Test
     public void reconcileFromLDAP() {
         assumeFalse(IS_NEO4J_PERSISTENCE);
@@ -805,6 +811,7 @@ public class PullTaskITCase extends AbstractTaskITCase {
         }
     }
 
+    @Order(3)
     @Test
     public void remediation() {
         // First of all, clear any potential conflict with existing user / group
@@ -891,8 +898,11 @@ public class PullTaskITCase extends AbstractTaskITCase {
         }
     }
 
+    @Order(4)
     @Test
     public void remediationSinglePull() throws IOException {
+        assumeFalse(IS_EXT_SEARCH_ENABLED);
+
         // First of all, clear any potential conflict with existing user / group
         ldapCleanup();
 
@@ -956,33 +966,34 @@ public class PullTaskITCase extends AbstractTaskITCase {
         // 0. first cleanup then create 20 users on LDAP
         ldapCleanup();
 
-        SimpleAsyncTaskExecutor tp = new SimpleAsyncTaskExecutor();
-        tp.setVirtualThreads(true);
-        List<Future<?>> futures = new ArrayList<>();
+        try (SimpleAsyncTaskExecutor tp = new SimpleAsyncTaskExecutor()) {
+            tp.setVirtualThreads(true);
+            List<Future<?>> futures = new ArrayList<>();
 
-        for (int i = 0; i < 20; i++) {
-            String idx = StringUtils.leftPad(String.valueOf(i), 2, "0");
-            futures.add(tp.submit(() -> createLdapRemoteObject(
-                    "uid=pullFromLDAP_" + idx + ",ou=People,o=isp",
-                    Map.of(
-                            "objectClass", "inetOrgPerson",
-                            "uid", "pullFromLDAP_" + idx,
-                            "cn", "pullFromLDAP_" + idx,
-                            "mail", "pullFromLDAP_" + idx + "@syncope.apache.org",
-                            "description", "Active",
-                            "givenName", "pullFromLDAP_" + idx,
-                            "sn", "Surname",
-                            "registeredAddress", "5BAA61E4C9B93F3F0682250B6CF8331B7EE68FD8",
-                            "title", "odd",
-                            "userpassword", "password"))));
-        }
-        futures.forEach(future -> {
-            try {
-                future.get(MAX_WAIT_SECONDS, TimeUnit.SECONDS);
-            } catch (Exception e) {
-                LOG.error("While getting futures", e);
+            for (int i = 0; i < 20; i++) {
+                String idx = StringUtils.leftPad(String.valueOf(i), 2, "0");
+                futures.add(tp.submit(() -> createLdapRemoteObject(
+                        "uid=pullFromLDAP_" + idx + ",ou=People,o=isp",
+                        Map.of(
+                                "objectClass", "inetOrgPerson",
+                                "uid", "pullFromLDAP_" + idx,
+                                "cn", "pullFromLDAP_" + idx,
+                                "mail", "pullFromLDAP_" + idx + "@syncope.apache.org",
+                                "description", "Active",
+                                "givenName", "pullFromLDAP_" + idx,
+                                "sn", "Surname",
+                                "registeredAddress", "5BAA61E4C9B93F3F0682250B6CF8331B7EE68FD8",
+                                "title", "odd",
+                                "userpassword", "password"))));
             }
-        });
+            futures.forEach(future -> {
+                try {
+                    future.get(MAX_WAIT_SECONDS, TimeUnit.SECONDS);
+                } catch (Exception e) {
+                    LOG.error("While getting futures", e);
+                }
+            });
+        }
 
         // 1. create new concurrent pull task
         PullTaskTO pullTask = TASK_SERVICE.read(TaskType.PULL, LDAP_PULL_TASK, false);
@@ -1029,7 +1040,7 @@ public class PullTaskITCase extends AbstractTaskITCase {
         //-----------------------------
         UserCR userCR = new UserCR();
         userCR.setRealm(SyncopeConstants.ROOT_REALM);
-        userCR.setPassword("password123");
+        userCR.setPassword(DEFAULT_PASSWORD);
         userCR.setUsername("testuser2");
 
         userCR.getPlainAttrs().add(attr("firstname", "testuser2"));

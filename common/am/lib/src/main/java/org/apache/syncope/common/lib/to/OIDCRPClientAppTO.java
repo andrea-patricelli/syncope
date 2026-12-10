@@ -21,7 +21,9 @@ package org.apache.syncope.common.lib.to;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import org.apache.commons.lang3.builder.EqualsBuilder;
 import org.apache.commons.lang3.builder.HashCodeBuilder;
 import org.apache.syncope.common.lib.types.OIDCApplicationType;
@@ -93,6 +95,26 @@ public class OIDCRPClientAppTO extends ClientAppTO {
     private Long refreshTokenMaxActiveTokens;
 
     private String deviceTokenTimeToKill;
+
+    private OIDCTokenSigningAlg jwtAccessTokenSigningAlg;
+
+    private boolean renewRefreshToken;
+
+    private String idTokenTimeToKill;
+
+    private String authorizationCodeTimeToLive;
+
+    private final List<String> audience = new ArrayList<>();
+
+    private final List<String> tokenExchangeAllowedResources = new ArrayList<>();
+
+    private final List<String> tokenExchangeAllowedAudience = new ArrayList<>();
+
+    private final List<String> tokenExchangeAllowedTokenTypes = new ArrayList<>();
+
+    private final List<String> tokenExchangeAllowedActorTokenTypes = new ArrayList<>();
+
+    private final Map<String, List<String>> tokenExchangeRequiredActorTokenAttributes = new HashMap<>();
 
     private OIDCClientAuthenticationMethod tokenEndpointAuthenticationMethod =
             OIDCClientAuthenticationMethod.client_secret_basic;
@@ -332,6 +354,62 @@ public class OIDCRPClientAppTO extends ClientAppTO {
         this.deviceTokenTimeToKill = deviceTokenTimeToKill;
     }
 
+    public OIDCTokenSigningAlg getJwtAccessTokenSigningAlg() {
+        return jwtAccessTokenSigningAlg;
+    }
+
+    public void setJwtAccessTokenSigningAlg(final OIDCTokenSigningAlg jwtAccessTokenSigningAlg) {
+        this.jwtAccessTokenSigningAlg = jwtAccessTokenSigningAlg;
+    }
+
+    public boolean getRenewRefreshToken() {
+        return renewRefreshToken;
+    }
+
+    public void setRenewRefreshToken(final boolean renewRefreshToken) {
+        this.renewRefreshToken = renewRefreshToken;
+    }
+
+    public String getIdTokenTimeToKill() {
+        return idTokenTimeToKill;
+    }
+
+    public void setIdTokenTimeToKill(final String idTokenTimeToKill) {
+        this.idTokenTimeToKill = idTokenTimeToKill;
+    }
+
+    public String getAuthorizationCodeTimeToLive() {
+        return authorizationCodeTimeToLive;
+    }
+
+    public void setAuthorizationCodeTimeToLive(final String authorizationCodeTimeToLive) {
+        this.authorizationCodeTimeToLive = authorizationCodeTimeToLive;
+    }
+
+    public List<String> getAudience() {
+        return audience;
+    }
+
+    public List<String> getTokenExchangeAllowedResources() {
+        return tokenExchangeAllowedResources;
+    }
+
+    public List<String> getTokenExchangeAllowedAudience() {
+        return tokenExchangeAllowedAudience;
+    }
+
+    public List<String> getTokenExchangeAllowedTokenTypes() {
+        return tokenExchangeAllowedTokenTypes;
+    }
+
+    public List<String> getTokenExchangeAllowedActorTokenTypes() {
+        return tokenExchangeAllowedActorTokenTypes;
+    }
+
+    public Map<String, List<String>> getTokenExchangeRequiredActorTokenAttributes() {
+        return tokenExchangeRequiredActorTokenAttributes;
+    }
+
     @Override
     public boolean equals(final Object obj) {
         if (obj == null) {
@@ -376,6 +454,16 @@ public class OIDCRPClientAppTO extends ClientAppTO {
                 .append(this.refreshTokenTimeToKill, rhs.accessTokenTimeToKill)
                 .append(this.refreshTokenMaxActiveTokens, rhs.refreshTokenMaxActiveTokens)
                 .append(this.deviceTokenTimeToKill, rhs.deviceTokenTimeToKill)
+                .append(this.jwtAccessTokenSigningAlg, rhs.jwtAccessTokenSigningAlg)
+                .append(this.renewRefreshToken, rhs.renewRefreshToken)
+                .append(this.idTokenTimeToKill, rhs.idTokenTimeToKill)
+                .append(this.authorizationCodeTimeToLive, rhs.authorizationCodeTimeToLive)
+                .append(this.audience, rhs.audience)
+                .append(this.tokenExchangeAllowedResources, rhs.tokenExchangeAllowedResources)
+                .append(this.tokenExchangeAllowedAudience, rhs.tokenExchangeAllowedAudience)
+                .append(this.tokenExchangeAllowedTokenTypes, rhs.tokenExchangeAllowedTokenTypes)
+                .append(this.tokenExchangeAllowedActorTokenTypes, rhs.tokenExchangeAllowedActorTokenTypes)
+                .append(this.tokenExchangeRequiredActorTokenAttributes, rhs.tokenExchangeRequiredActorTokenAttributes)
                 .isEquals();
     }
 
@@ -413,6 +501,16 @@ public class OIDCRPClientAppTO extends ClientAppTO {
                 .append(refreshTokenTimeToKill)
                 .append(refreshTokenMaxActiveTokens)
                 .append(deviceTokenTimeToKill)
+                .append(jwtAccessTokenSigningAlg)
+                .append(renewRefreshToken)
+                .append(idTokenTimeToKill)
+                .append(authorizationCodeTimeToLive)
+                .append(audience)
+                .append(tokenExchangeAllowedResources)
+                .append(tokenExchangeAllowedAudience)
+                .append(tokenExchangeAllowedTokenTypes)
+                .append(tokenExchangeAllowedActorTokenTypes)
+                .append(tokenExchangeRequiredActorTokenAttributes)
                 .toHashCode();
     }
 }
