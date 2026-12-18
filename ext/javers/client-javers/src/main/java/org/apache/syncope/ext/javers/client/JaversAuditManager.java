@@ -18,6 +18,8 @@ import org.javers.core.Javers;
 import org.javers.repository.jql.InstanceIdDTO;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.event.TransactionalEventListener;
 
 public class JaversAuditManager {
@@ -44,6 +46,10 @@ public class JaversAuditManager {
     }
 
     @TransactionalEventListener
+    @Transactional(
+            transactionManager = "domainTransactionManager",
+            propagation = Propagation.REQUIRES_NEW
+    )
     public void entity(final EntityLifecycleEvent<? extends Entity> event) {
         Javers javers = javersDomainLocator.getBean(AuthContextUtils.getDomain(), Javers.class);
 
