@@ -105,7 +105,7 @@ public class JaversStartupDomainLoader implements SyncopeCoreLoader {
 
     @Override
     public void load(final String domain) {
-        if (ctx.containsBean("javers" + StringUtils.capitalize(domain))) {
+        if (ctx.containsBean(javersBeanName(domain))) {
             LOG.info("Javers for domain {} already initialized, skipping loading", domain);
         } else if (persistenceProperties.getDomain().stream().anyMatch(dp -> domain.equalsIgnoreCase(dp.getKey()))) {
             buildAndRegisterJavers(domain, persistenceProperties.getDomain()
@@ -117,11 +117,22 @@ public class JaversStartupDomainLoader implements SyncopeCoreLoader {
         }
     }
 
-    protected void buildAndRegisterJavers(final String domain, final String dialect) {
-        String javersBeanName = "javers" + StringUtils.capitalize(domain);
-        LOG.info("Javers initialization for domain {}, registering singleton bean {}", domain, javersBeanName);
+    @Override
+    public void unload(final String domain) {
+        String beanName = javersBeanName(domain);
+        DefaultListableBeanFactory beanFactory = beanFactory();
+        if (beanFactory.containsBeanDefinition(beanName)) {
+            // Removing the definition also destroys its singleton, if instantiated.
+            beanFactory.removeBeanDefinition(beanName);
+            LOG.info("Javers for domain {} unloaded. Bean definition for [{}] removed", domain, beanName);
+        }
+    }
 
-        beanFactory().registerBeanDefinition(javersBeanName, BeanDefinitionBuilder.rootBeanDefinition(Javers.class,
+    protected void buildAndRegisterJavers(final String domain, final String dialect) {
+        String beanName = javersBeanName(domain);
+        LOG.info("Javers initialization for domain {}, registering singleton bean {}", domain, beanName);
+
+        beanFactory().registerBeanDefinition(beanName, BeanDefinitionBuilder.rootBeanDefinition(Javers.class,
                 () -> TransactionalJpaJaversBuilder.javers()
                         .withTxManager(domainTransactionManager)
                         .withObjectAccessHook(new OpenJpaUnproxyObjectAccessHook())
@@ -150,11 +161,15 @@ public class JaversStartupDomainLoader implements SyncopeCoreLoader {
                         .registerIgnoredClassesStrategy(c -> c.getName().startsWith("org.apache.syncope"))
                         .build()).getBeanDefinition());
         LOG.info("Javers for domain {} successfully initiated. Bean definition for [{}] created", domain,
-                javersBeanName);
+                beanName);
     }
 
     protected DefaultListableBeanFactory beanFactory() {
         return (DefaultListableBeanFactory) ctx.getBeanFactory();
+    }
+
+    private static String javersBeanName(final String domain) {
+        return "javers" + StringUtils.capitalize(domain);
     }
 
 }
