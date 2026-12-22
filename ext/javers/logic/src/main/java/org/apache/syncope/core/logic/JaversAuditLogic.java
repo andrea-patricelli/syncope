@@ -18,10 +18,12 @@
  */
 package org.apache.syncope.core.logic;
 
+import java.lang.reflect.Method;
 import java.time.OffsetDateTime;
 import java.util.List;
 import org.apache.syncope.common.lib.to.AnyTO;
 import org.apache.syncope.common.lib.to.ChangesByCommitTO;
+import org.apache.syncope.common.lib.to.EntityTO;
 import org.apache.syncope.common.lib.to.ShadowTO;
 import org.apache.syncope.common.lib.types.IdRepoEntitlement;
 import org.apache.syncope.core.persistence.javers.dao.JaversAuditEventDAO;
@@ -29,7 +31,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.security.access.prepost.PreAuthorize;
 
-public class JaversAuditLogic {
+public class JaversAuditLogic extends AbstractLogic<EntityTO> {
 
     private JaversAuditEventDAO javersAuditEventDAO;
 
@@ -58,4 +60,8 @@ public class JaversAuditLogic {
         return javersAuditEventDAO.searchForChanges(key, author, from, to, pageable, clazz);
     }
 
+    @Override
+    protected EntityTO resolveReference(final Method method, final Object... args) throws UnresolvedReferenceException {
+        throw new UnresolvedReferenceException();
+    }
 }
