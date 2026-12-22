@@ -534,9 +534,9 @@ public abstract class AbstractITCase {
         IS_JAVERS_ENABLED = !beans.findValues("javersMaster").isEmpty();
 
         if (IS_JAVERS_ENABLED) {
-            JAVERS_AUDIT_USER_SERVICE = ANONYMOUS_CLIENT.getService(JaversAuditUserService.class);
-            JAVERS_AUDIT_GROUP_SERVICE = ANONYMOUS_CLIENT.getService(JaversAuditGroupService.class);
-            JAVERS_AUDIT_ANY_OBJECT_SERVICE = ANONYMOUS_CLIENT.getService(JaversAuditAnyObjectService.class);
+            JAVERS_AUDIT_USER_SERVICE = ADMIN_CLIENT.getService(JaversAuditUserService.class);
+            JAVERS_AUDIT_GROUP_SERVICE = ADMIN_CLIENT.getService(JaversAuditGroupService.class);
+            JAVERS_AUDIT_ANY_OBJECT_SERVICE = ADMIN_CLIENT.getService(JaversAuditAnyObjectService.class);
         }
         
         if (!IS_EXT_SEARCH_ENABLED) {

@@ -41,6 +41,7 @@ under the License.
     <module>client-javers</module>
     <module>persistence</module>
     <module>common-lib</module>
+    <module>logic</module>
     <module>rest-api</module>
     <module>rest-cxf</module>
   </modules>
