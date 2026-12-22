@@ -20,9 +20,11 @@ package org.apache.syncope.core.persistence.javers.loader;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.stream.Collectors;
 import javax.sql.DataSource;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.apache.syncope.common.keymaster.client.api.DomainOps;
 import org.apache.syncope.common.keymaster.client.api.model.Domain;
 import org.apache.syncope.common.keymaster.client.api.model.JPADomain;
@@ -31,6 +33,7 @@ import org.apache.syncope.common.lib.to.GroupTO;
 import org.apache.syncope.common.lib.to.UserTO;
 import org.apache.syncope.core.persistence.api.DomainHolder;
 import org.apache.syncope.core.persistence.api.SyncopeCoreLoader;
+import org.apache.syncope.core.persistence.javers.JaversDomainProperties;
 import org.apache.syncope.core.persistence.javers.JaversPersistenceProperties;
 import org.apache.syncope.core.persistence.javers.OpenJpaUnproxyObjectAccessHook;
 import org.javers.core.Javers;
@@ -107,13 +110,27 @@ public class JaversStartupDomainLoader implements SyncopeCoreLoader {
     public void load(final String domain) {
         if (ctx.containsBean(javersBeanName(domain))) {
             LOG.info("Javers for domain {} already initialized, skipping loading", domain);
-        } else if (persistenceProperties.getDomain().stream().anyMatch(dp -> domain.equalsIgnoreCase(dp.getKey()))) {
-            buildAndRegisterJavers(domain, persistenceProperties.getDomain()
-                    .stream()
-                    .filter(dp -> domain.equalsIgnoreCase(dp.getKey()))
-                    .findFirst()
-                    .orElseThrow()
-                    .getDatabaseDialect());
+            return;
+        }
+
+        Optional<JaversDomainProperties> configuredDomain = persistenceProperties.getDomain().stream()
+                .filter(dp -> domain.equalsIgnoreCase(dp.getKey()))
+                .findFirst();
+        if (configuredDomain.isPresent()) {
+            buildAndRegisterJavers(domain, configuredDomain.get().getDatabaseDialect());
+            return;
+        }
+
+        Domain keymasterDomain = domainOps.list().stream()
+                .filter(candidate -> domain.equals(candidate.getKey()))
+                .findFirst()
+                .orElse(null);
+        if (keymasterDomain instanceof JPADomain jpaDomain
+                && Strings.CS.startsWith(jpaDomain.getJdbcURL(), "jdbc:postgresql:")) {
+            buildAndRegisterJavers(domain, DialectName.POSTGRES.name());
+        } else {
+            LOG.warn("Skipping Javers initialization for domain {}: no explicit dialect and no PostgreSQL "
+                    + "domain in Keymaster", domain);
         }
     }
 
