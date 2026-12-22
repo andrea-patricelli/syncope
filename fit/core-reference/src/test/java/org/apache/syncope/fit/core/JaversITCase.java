@@ -18,6 +18,7 @@
  */
 package org.apache.syncope.fit.core;
 
+import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -26,14 +27,21 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import jakarta.ws.rs.core.GenericType;
+import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
+import org.apache.commons.lang3.StringUtils;
+import org.apache.cxf.jaxrs.client.WebClient;
 import org.apache.syncope.client.lib.SyncopeClient;
 import org.apache.syncope.client.lib.SyncopeClientFactoryBean;
+import org.apache.syncope.common.keymaster.client.api.DomainOps;
+import org.apache.syncope.common.keymaster.client.api.model.JPADomain;
 import org.apache.syncope.common.lib.Attr;
 import org.apache.syncope.common.lib.SyncopeClientException;
 import org.apache.syncope.common.lib.SyncopeConstants;
@@ -80,6 +88,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
 
 public class JaversITCase extends AbstractITCase {
 
@@ -92,6 +101,8 @@ public class JaversITCase extends AbstractITCase {
     private static final String CANON_PRINTER_KEY = "8559d14d-58c2-46eb-a2d4-a7d35161e8f8";
 
     private static final String PULL_USERNAME_PREFIX = "javers-pull-";
+
+    private static final String RUNTIME_DATABASE = "syncopetest";
 
     private static final List<String> MASTER_USER_KEYS = new ArrayList<>();
 
@@ -114,6 +125,12 @@ public class JaversITCase extends AbstractITCase {
     private static String PULLED_USER_KEY;
 
     private static TypeExtensionTO NEIGHBORHOOD_EXTENSION;
+
+    private static DomainOps RUNTIME_DOMAIN_OPS;
+
+    private static JdbcTemplate RUNTIME_JDBC_TEMPLATE;
+
+    private static String RUNTIME_DOMAIN_KEY;
 
     @BeforeAll
     static void setUp() {
@@ -704,6 +721,84 @@ public class JaversITCase extends AbstractITCase {
     }
 
     @Test
+    void eventsOnRuntimePostgreSQLDomain() throws Exception {
+        JPADomain two = (JPADomain) domainOps.read("Two");
+        String jdbcURL = two.getJdbcURL().replace("/syncopetwo", "/" + RUNTIME_DATABASE);
+        assertTrue(jdbcURL.startsWith("jdbc:postgresql:") && !jdbcURL.equals(two.getJdbcURL()),
+                "The Two domain must reference the PostgreSQL syncopetwo database");
+
+        String domainKey = "javers_runtime_" + UUID.randomUUID().toString().replace("-", "");
+        // The embedded PostgreSQL FIT provisions a database role whose username and password match the database name.
+        JdbcTemplate jdbc = new JdbcTemplate(new DriverManagerDataSource(jdbcURL, RUNTIME_DATABASE, RUNTIME_DATABASE));
+        assertEquals(RUNTIME_DATABASE, jdbc.queryForObject("SELECT current_database()", String.class));
+        jdbc.execute("CREATE SCHEMA " + domainKey);
+        RUNTIME_DOMAIN_OPS = domainOps;
+        RUNTIME_JDBC_TEMPLATE = jdbc;
+        RUNTIME_DOMAIN_KEY = domainKey;
+
+        String adminPassword = UUID.randomUUID().toString();
+        JPADomain domain = new JPADomain.Builder(domainKey)
+                .jdbcDriver(two.getJdbcDriver())
+                .jdbcURL(jdbcURL)
+                .dbUsername(RUNTIME_DATABASE)
+                .dbPassword(RUNTIME_DATABASE)
+                .dbSchema(domainKey)
+                .databasePlatform(two.getDatabasePlatform())
+                .orm(two.getOrm())
+                .transactionIsolation(two.getTransactionIsolation())
+                .poolMaxActive(two.getPoolMaxActive())
+                .poolMinIdle(two.getPoolMinIdle())
+                .adminPassword(encryptorManager.getInstance().encode(adminPassword, two.getAdminCipherAlgorithm()))
+                .adminCipherAlgorithm(two.getAdminCipherAlgorithm())
+                .build();
+        domainOps.create(domain);
+
+        await("deployment of " + domainKey).atMost(MAX_WAIT_SECONDS, TimeUnit.SECONDS)
+                .pollInterval(1, TimeUnit.SECONDS).until(() -> domainOps.read(domainKey).isDeployed());
+
+        SyncopeClient client = new SyncopeClientFactoryBean().setAddress(ADDRESS).setDomain(domainKey)
+                .create(ADMIN_UNAME, adminPassword);
+        UserService userService = client.getService(UserService.class);
+        JaversAuditUserService auditService = client.getService(JaversAuditUserService.class);
+        String email = domainKey + "@example.org";
+        UserCR userCR = new UserCR.Builder(SyncopeConstants.ROOT_REALM, domainKey)
+                .password(DEFAULT_PASSWORD)
+                .plainAttr(attr("email", email))
+                .build();
+
+        UserTO user;
+        try (Response response = userService.create(userCR)) {
+            assertEquals(Response.Status.CREATED.getStatusCode(), response.getStatus());
+            user = response.readEntity(new GenericType<ProvisioningResult<UserTO>>() {
+            }).getEntity();
+        }
+        UserTO persisted = userService.read(user.getKey());
+        assertEquals(user.getKey(), persisted.getKey());
+        assertEquals(userCR.getUsername(), persisted.getUsername());
+        assertEquals(List.of(email), persisted.getPlainAttr("email").orElseThrow().getValues());
+
+        PagedResult<ShadowTO<UserTO>> shadows = auditService.shadows(user.getKey(), 1, 25);
+        assertEquals(1, shadows.getTotalCount());
+        assertEquals(1, shadows.getResult().size());
+        ShadowTO<UserTO> initial = shadows.getResult().getFirst();
+        assertEquals("INITIAL", initial.getType());
+        assertEquals(1L, initial.getVersion());
+        assertEquals(user.getKey(), initial.getAnyTO().getKey());
+        assertEquals(userCR.getUsername(), initial.getAnyTO().getUsername());
+        assertEquals(List.of(email), initial.getAnyTO().getPlainAttr("email").orElseThrow().getValues());
+
+        assertEquals(1L, jdbc.queryForObject(
+                "SELECT COUNT(*) FROM %1$s.jv_snapshot s JOIN %1$s.jv_global_id g".formatted(domainKey)
+                + " ON g.global_id_pk = s.global_id_fk WHERE g.local_id = ? AND s.type = 'INITIAL'",
+                Long.class, MAPPER.writeValueAsString(user.getKey())));
+        PagedResult<ShadowTO<UserTO>> masterShadows = JAVERS_AUDIT_USER_SERVICE.shadows(user.getKey(), 1, 25);
+        assertEquals(0, masterShadows.getTotalCount());
+        assertTrue(masterShadows.getResult().isEmpty());
+        LOG.info("Verified one INITIAL revision for user {} in PostgreSQL schema {} and none in Master",
+                user.getKey(), domainKey);
+    }
+
+    @Test
     public void crudGroups() {
         // create a new relationship type to relate group and any objects
         RelationshipTypeTO relationshipType = new RelationshipTypeTO();
@@ -988,9 +1083,50 @@ public class JaversITCase extends AbstractITCase {
                     if (PULL_SOURCE_KEY != null) {
                         PULL_JDBC_TEMPLATE.update("DELETE FROM testpull WHERE id = ?", PULL_SOURCE_KEY);
                     }
-                });
+                },
+                JaversITCase::cleanUpRuntimeDomain);
     }
-    
+
+    private static void cleanUpRuntimeDomain() {
+        if (RUNTIME_DOMAIN_KEY == null) {
+            return;
+        }
+
+        if (RUNTIME_DOMAIN_OPS.list().stream().anyMatch(domain -> RUNTIME_DOMAIN_KEY.equals(domain.getKey()))) {
+            RUNTIME_DOMAIN_OPS.delete(RUNTIME_DOMAIN_KEY);
+        }
+
+        List<String> domainBeans = List.of(
+                "javers" + StringUtils.capitalize(RUNTIME_DOMAIN_KEY),
+                RUNTIME_DOMAIN_KEY + "DataSource",
+                RUNTIME_DOMAIN_KEY + "ContentXML",
+                RUNTIME_DOMAIN_KEY + "KeymasterConfParamsJSON",
+                RUNTIME_DOMAIN_KEY + "DataSourceInitializer",
+                RUNTIME_DOMAIN_KEY + "ResourceDatabasePopulator");
+        await("removal of domain resources for " + RUNTIME_DOMAIN_KEY).atMost(MAX_WAIT_SECONDS, TimeUnit.SECONDS)
+                .pollInterval(1, TimeUnit.SECONDS).untilAsserted(() -> {
+                    assertFalse(RUNTIME_DOMAIN_OPS.list().stream()
+                            .anyMatch(domain -> RUNTIME_DOMAIN_KEY.equals(domain.getKey())),
+                            "Domain is still registered in Keymaster");
+                    try (Response response = WebClient.create(
+                            StringUtils.substringBeforeLast(ADDRESS, "/") + "/actuator/beans",
+                            ANONYMOUS_UNAME, ANONYMOUS_KEY, null).accept(MediaType.APPLICATION_JSON).get()) {
+
+                        assertEquals(Response.Status.OK.getStatusCode(), response.getStatus());
+                        JsonNode beans = MAPPER.readTree(response.readEntity(String.class));
+                        for (String bean : domainBeans) {
+                            assertTrue(beans.findValues(bean).isEmpty(), () -> "Still registered: " + bean);
+                        }
+                    }
+                });
+
+        RUNTIME_JDBC_TEMPLATE.execute("DROP SCHEMA IF EXISTS " + RUNTIME_DOMAIN_KEY + " CASCADE");
+        assertEquals(0L, RUNTIME_JDBC_TEMPLATE.queryForObject(
+                "SELECT COUNT(*) FROM information_schema.schemata WHERE schema_name = ?",
+                Long.class, RUNTIME_DOMAIN_KEY));
+        LOG.info("Verified removal of the runtime domain beans and PostgreSQL schema {}", RUNTIME_DOMAIN_KEY);
+    }
+
     private static void deleteIfPresent(final Runnable delete) {
         try {
             delete.run();
