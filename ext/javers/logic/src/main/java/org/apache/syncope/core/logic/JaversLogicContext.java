@@ -20,12 +20,14 @@ package org.apache.syncope.core.logic;
 
 import org.apache.syncope.core.persistence.javers.dao.JaversAuditEventDAO;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.context.annotation.Bean;
 
 @AutoConfiguration
 public class JaversLogicContext {
 
     @Bean
+    @ConditionalOnMissingBean
     public JaversAuditLogic javersAuditLogic(final JaversAuditEventDAO javersAuditEventDAO) {
         return new JaversAuditLogic(javersAuditEventDAO);
     }

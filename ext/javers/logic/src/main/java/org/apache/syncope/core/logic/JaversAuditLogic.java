@@ -33,7 +33,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 
 public class JaversAuditLogic extends AbstractLogic<EntityTO> {
 
-    private JaversAuditEventDAO javersAuditEventDAO;
+    private final JaversAuditEventDAO javersAuditEventDAO;
 
     public JaversAuditLogic(final JaversAuditEventDAO javersAuditEventDAO) {
         this.javersAuditEventDAO = javersAuditEventDAO;
