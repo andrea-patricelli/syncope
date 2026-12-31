@@ -26,7 +26,7 @@ under the License.
 
   <groupId>org.apache.syncope</groupId>
   <artifactId>syncope</artifactId>
-  <version>4.1.5-SNAPSHOT</version>
+  <version>4.1.6-SNAPSHOT</version>
   <packaging>pom</packaging>
 
   <parent>
@@ -412,28 +412,27 @@ under the License.
   </contributors>
 
   <properties>
-    <project.build.outputTimestamp>2026-10-30T09:41:59Z</project.build.outputTimestamp>
+    <project.build.outputTimestamp>2026-12-18T08:49:40Z</project.build.outputTimestamp>
     <syncope.version>${project.version}</syncope.version>
 
-    <connid.version>1.6.2.0-SNAPSHOT</connid.version>
+    <connid.version>1.6.4.0-SNAPSHOT</connid.version>
     <connid.soap.version>1.5.0</connid.soap.version>
-    <connid.rest.version>1.1.2</connid.rest.version>
-    <connid.db.version>2.4.2</connid.db.version>
-    <connid.csvdir.version>0.8.10</connid.csvdir.version>
+    <connid.rest.version>1.1.4-SNAPSHOT</connid.rest.version>
+    <connid.db.version>2.4.4-SNAPSHOT</connid.db.version>
+    <connid.csvdir.version>0.8.11-SNAPSHOT</connid.csvdir.version>
     <connid.ldap.version>1.5.11</connid.ldap.version>
     <connid.ad.version>1.4.0</connid.ad.version>
     <connid.googleapps.version>1.4.6</connid.googleapps.version>
     <connid.azure.version>3.0.0</connid.azure.version>
     <connid.scim.version>1.0.5</connid.scim.version>
     <connid.servicenow.version>1.0.4</connid.servicenow.version>
-    <connid.okta.version>3.0.9</connid.okta.version>
-    <connid.cmd.version>0.5</connid.cmd.version>
+    <connid.okta.version>3.0.10-SNAPSHOT</connid.okta.version>
     <connid.kafka.version>1.0.0</connid.kafka.version>
     <connid.ldup.version>0.1.0</connid.ldup.version>
 
-    <cxf.version>4.1.9</cxf.version>
+    <cxf.version>4.1.10</cxf.version>
     <bouncycastle.version>1.87</bouncycastle.version>
-    <nimbus-jose-jwt.version>10.11</nimbus-jose-jwt.version>
+    <nimbus-jose-jwt.version>10.11.1</nimbus-jose-jwt.version>
 
     <spring-boot.version>3.5.16</spring-boot.version>
     <spring-cloud-gateway.version>4.3.5</spring-cloud-gateway.version>
@@ -442,9 +441,9 @@ under the License.
 
     <jasypt.version>1.9.3</jasypt.version>
 
-    <zxing.version>3.5.4</zxing.version>
+    <zxing.version>3.6.0</zxing.version>
 
-    <groovy.version>5.1.4</groovy.version>
+    <groovy.version>5.1.5</groovy.version>
 
     <flowable.version>7.2.0</flowable.version>
     <flowable-old.version>6.8.1</flowable-old.version>
@@ -453,7 +452,7 @@ under the License.
 
     <elasticsearch.version>9.3.8</elasticsearch.version>
     <opensearch.version>3.10.1</opensearch.version>
-    <opensearch-java.version>3.11.0</opensearch-java.version>
+    <opensearch-java.version>3.11.1</opensearch-java.version>
 
     <openfga.version>v1</openfga.version>
 
@@ -467,8 +466,12 @@ under the License.
     <pac4j.version>6.3.3</pac4j.version>
     <opensaml.version>5.2.2</opensaml.version>
 
-    <cas.version>7.3.9</cas.version>
+    <cas.version>7.3.11</cas.version>
     <cas-client.version>4.1.1</cas-client.version>
+    <!-- pinned: pulled in by material-components-web (via CAS themes) with the open range [2.1.0,3) -->
+    <tslib.version>2.9.1</tslib.version>
+    <material-webjars.version>14.0.0</material-webjars.version>
+    <material-webjars-canary.version>14.0.0-canary.261f2db59.0</material-webjars-canary.version>
 
     <swagger-core.version>2.2.56</swagger-core.version>
     <swagger-ui.version>5.36.0</swagger-ui.version>
@@ -483,11 +486,11 @@ under the License.
     <codemirror.version>5.62.2</codemirror.version>
     <googlediffmatchpath.version>20121119-1</googlediffmatchpath.version>
     <jsplumb.version>2.0.7</jsplumb.version>
-    <chartjs.version>4.6.1</chartjs.version>
+    <chartjs.version>4.6.3</chartjs.version>
 
-    <wicket.version>10.12.0</wicket.version>
-    <wicketstuff.version>10.12.0</wicketstuff.version>
-    <wicket-bootstrap.version>7.0.16</wicket-bootstrap.version>
+    <wicket.version>10.13.0</wicket.version>
+    <wicketstuff.version>10.13.0</wicketstuff.version>
+    <wicket-bootstrap.version>7.0.17</wicket-bootstrap.version>
     <wicket-spring-boot.version>4.1.1</wicket-spring-boot.version>
 
     <antlr4.version>4.13.2</antlr4.version>
@@ -528,7 +531,7 @@ under the License.
     <cargo.rmi.port>9805</cargo.rmi.port>
     <cargo.deployable.ping.timeout>60000</cargo.deployable.ping.timeout>
 
-    <tomcat.version>10.1.62</tomcat.version>
+    <tomcat.version>10.1.63</tomcat.version>
     <wildfly.version>42.0.0.Final</wildfly.version>
     <payara.version>6.2025.11</payara.version>
     <jakarta.faces.version>4.1.18</jakarta.faces.version>
@@ -679,7 +682,7 @@ under the License.
       <dependency>
         <groupId>com.fasterxml.uuid</groupId>
         <artifactId>java-uuid-generator</artifactId>
-        <version>5.2.0</version>
+        <version>5.2.1</version>
       </dependency>
 
       <dependency>
@@ -1043,7 +1046,7 @@ under the License.
       <dependency>
         <groupId>net.tirasa</groupId>
         <artifactId>groovy-security-sandbox</artifactId>
-        <version>1.1.0</version>
+        <version>1.1.3</version>
       </dependency>
 
       <!-- Flowable -->
@@ -1186,6 +1189,366 @@ under the License.
             <artifactId>bcprov-jdk15on</artifactId>
           </exclusion>
         </exclusions>
+      </dependency>
+        
+      
+      <!-- webjars pulled in by the CAS themes chain (material-components-web, clientjs, sweetalert2, ...):
+      they declare their dependencies with version ranges, so the resolved versions are pinned here
+      to keep releases reproducible -->
+      <dependency>
+        <groupId>org.webjars.npm</groupId>
+        <artifactId>animate.css</artifactId>
+        <version>4.1.1</version>
+      </dependency>
+      <dependency>
+        <groupId>org.webjars.npm</groupId>
+        <artifactId>base64-js</artifactId>
+        <version>1.5.1</version>
+      </dependency>
+      <dependency>
+        <groupId>org.webjars.npm</groupId>
+        <artifactId>clientjs</artifactId>
+        <version>0.2.1</version>
+      </dependency>
+      <dependency>
+        <groupId>org.webjars.npm</groupId>
+        <artifactId>define-data-property</artifactId>
+        <version>1.1.4</version>
+      </dependency>
+      <dependency>
+        <groupId>org.webjars.npm</groupId>
+        <artifactId>define-properties</artifactId>
+        <version>1.2.1</version>
+      </dependency>
+      <dependency>
+        <groupId>org.webjars.npm</groupId>
+        <artifactId>es-define-property</artifactId>
+        <version>1.0.1</version>
+      </dependency>
+      <dependency>
+        <groupId>org.webjars.npm</groupId>
+        <artifactId>es-errors</artifactId>
+        <version>1.3.0</version>
+      </dependency>
+      <dependency>
+        <groupId>org.webjars.npm</groupId>
+        <artifactId>globalthis</artifactId>
+        <version>1.0.4</version>
+      </dependency>
+      <dependency>
+        <groupId>org.webjars.npm</groupId>
+        <artifactId>gopd</artifactId>
+        <version>1.2.0</version>
+      </dependency>
+      <dependency>
+        <groupId>org.webjars.npm</groupId>
+        <artifactId>has-property-descriptors</artifactId>
+        <version>1.0.2</version>
+      </dependency>
+      <dependency>
+        <groupId>org.webjars.npm</groupId>
+        <artifactId>inherits</artifactId>
+        <version>2.0.4</version>
+      </dependency>
+      <dependency>
+        <groupId>org.webjars.npm</groupId>
+        <artifactId>material-components-web</artifactId>
+        <version>${material-webjars.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.webjars.npm</groupId>
+        <artifactId>material__animation</artifactId>
+        <version>${material-webjars-canary.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.webjars.npm</groupId>
+        <artifactId>material__auto-init</artifactId>
+        <version>${material-webjars.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.webjars.npm</groupId>
+        <artifactId>material__banner</artifactId>
+        <version>${material-webjars.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.webjars.npm</groupId>
+        <artifactId>material__base</artifactId>
+        <version>${material-webjars-canary.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.webjars.npm</groupId>
+        <artifactId>material__button</artifactId>
+        <version>${material-webjars.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.webjars.npm</groupId>
+        <artifactId>material__card</artifactId>
+        <version>${material-webjars.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.webjars.npm</groupId>
+        <artifactId>material__checkbox</artifactId>
+        <version>${material-webjars.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.webjars.npm</groupId>
+        <artifactId>material__chips</artifactId>
+        <version>${material-webjars.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.webjars.npm</groupId>
+        <artifactId>material__circular-progress</artifactId>
+        <version>${material-webjars.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.webjars.npm</groupId>
+        <artifactId>material__data-table</artifactId>
+        <version>${material-webjars.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.webjars.npm</groupId>
+        <artifactId>material__density</artifactId>
+        <version>${material-webjars.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.webjars.npm</groupId>
+        <artifactId>material__dialog</artifactId>
+        <version>${material-webjars.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.webjars.npm</groupId>
+        <artifactId>material__dom</artifactId>
+        <version>${material-webjars-canary.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.webjars.npm</groupId>
+        <artifactId>material__drawer</artifactId>
+        <version>${material-webjars.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.webjars.npm</groupId>
+        <artifactId>material__elevation</artifactId>
+        <version>${material-webjars.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.webjars.npm</groupId>
+        <artifactId>material__fab</artifactId>
+        <version>${material-webjars.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.webjars.npm</groupId>
+        <artifactId>material__feature-targeting</artifactId>
+        <version>${material-webjars-canary.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.webjars.npm</groupId>
+        <artifactId>material__floating-label</artifactId>
+        <version>${material-webjars.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.webjars.npm</groupId>
+        <artifactId>material__focus-ring</artifactId>
+        <version>${material-webjars.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.webjars.npm</groupId>
+        <artifactId>material__form-field</artifactId>
+        <version>${material-webjars.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.webjars.npm</groupId>
+        <artifactId>material__icon-button</artifactId>
+        <version>${material-webjars.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.webjars.npm</groupId>
+        <artifactId>material__image-list</artifactId>
+        <version>${material-webjars.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.webjars.npm</groupId>
+        <artifactId>material__layout-grid</artifactId>
+        <version>${material-webjars.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.webjars.npm</groupId>
+        <artifactId>material__line-ripple</artifactId>
+        <version>${material-webjars.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.webjars.npm</groupId>
+        <artifactId>material__linear-progress</artifactId>
+        <version>${material-webjars.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.webjars.npm</groupId>
+        <artifactId>material__list</artifactId>
+        <version>${material-webjars.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.webjars.npm</groupId>
+        <artifactId>material__menu</artifactId>
+        <version>${material-webjars.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.webjars.npm</groupId>
+        <artifactId>material__menu-surface</artifactId>
+        <version>${material-webjars.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.webjars.npm</groupId>
+        <artifactId>material__notched-outline</artifactId>
+        <version>${material-webjars.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.webjars.npm</groupId>
+        <artifactId>material__progress-indicator</artifactId>
+        <version>${material-webjars.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.webjars.npm</groupId>
+        <artifactId>material__radio</artifactId>
+        <version>${material-webjars.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.webjars.npm</groupId>
+        <artifactId>material__ripple</artifactId>
+        <version>${material-webjars-canary.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.webjars.npm</groupId>
+        <artifactId>material__rtl</artifactId>
+        <version>${material-webjars-canary.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.webjars.npm</groupId>
+        <artifactId>material__segmented-button</artifactId>
+        <version>${material-webjars.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.webjars.npm</groupId>
+        <artifactId>material__select</artifactId>
+        <version>${material-webjars.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.webjars.npm</groupId>
+        <artifactId>material__shape</artifactId>
+        <version>${material-webjars.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.webjars.npm</groupId>
+        <artifactId>material__slider</artifactId>
+        <version>${material-webjars.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.webjars.npm</groupId>
+        <artifactId>material__snackbar</artifactId>
+        <version>${material-webjars.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.webjars.npm</groupId>
+        <artifactId>material__switch</artifactId>
+        <version>${material-webjars.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.webjars.npm</groupId>
+        <artifactId>material__tab</artifactId>
+        <version>${material-webjars.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.webjars.npm</groupId>
+        <artifactId>material__tab-bar</artifactId>
+        <version>${material-webjars.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.webjars.npm</groupId>
+        <artifactId>material__tab-indicator</artifactId>
+        <version>${material-webjars.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.webjars.npm</groupId>
+        <artifactId>material__tab-scroller</artifactId>
+        <version>${material-webjars.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.webjars.npm</groupId>
+        <artifactId>material__textfield</artifactId>
+        <version>${material-webjars.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.webjars.npm</groupId>
+        <artifactId>material__theme</artifactId>
+        <version>${material-webjars-canary.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.webjars.npm</groupId>
+        <artifactId>material__tokens</artifactId>
+        <version>${material-webjars.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.webjars.npm</groupId>
+        <artifactId>material__tooltip</artifactId>
+        <version>${material-webjars.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.webjars.npm</groupId>
+        <artifactId>material__top-app-bar</artifactId>
+        <version>${material-webjars.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.webjars.npm</groupId>
+        <artifactId>material__touch-target</artifactId>
+        <version>${material-webjars.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.webjars.npm</groupId>
+        <artifactId>material__typography</artifactId>
+        <version>${material-webjars.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.webjars.npm</groupId>
+        <artifactId>mdi__font</artifactId>
+        <version>7.4.47</version>
+      </dependency>
+      <dependency>
+        <groupId>org.webjars.npm</groupId>
+        <artifactId>murmurhash-js</artifactId>
+        <version>1.0.0</version>
+      </dependency>
+      <dependency>
+        <groupId>org.webjars.npm</groupId>
+        <artifactId>normalize.css</artifactId>
+        <version>8.0.1</version>
+      </dependency>
+      <dependency>
+        <groupId>org.webjars.npm</groupId>
+        <artifactId>object-keys</artifactId>
+        <version>1.1.1</version>
+      </dependency>
+      <dependency>
+        <groupId>org.webjars.npm</groupId>
+        <artifactId>sweetalert2</artifactId>
+        <version>11.23.0</version>
+      </dependency>
+      <dependency>
+        <groupId>org.webjars.npm</groupId>
+        <artifactId>text-encoding</artifactId>
+        <version>0.7.0</version>
+      </dependency>
+      <dependency>
+        <groupId>org.webjars.npm</groupId>
+        <artifactId>tslib</artifactId>
+        <version>${tslib.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.webjars.npm</groupId>
+        <artifactId>ua-parser-js</artifactId>
+        <version>0.7.41</version>
+      </dependency>
+      <dependency>
+        <groupId>org.webjars.npm</groupId>
+        <artifactId>whatwg-fetch</artifactId>
+        <version>3.6.20</version>
       </dependency>
       <!-- /CAS -->
 
@@ -1498,7 +1861,7 @@ under the License.
       <dependency>
         <groupId>com.icegreen</groupId>
         <artifactId>greenmail</artifactId>
-        <version>2.1.16</version>
+        <version>2.1.19</version>
         <exclusions>
           <exclusion>
             <groupId>com.sun.mail</groupId>
@@ -1662,7 +2025,7 @@ under the License.
         <plugin>
           <groupId>io.github.git-commit-id</groupId>
           <artifactId>git-commit-id-maven-plugin</artifactId>
-          <version>10.0.2</version>
+          <version>10.1.1</version>
           <executions>
             <execution>
               <goals>
@@ -1781,12 +2144,6 @@ under the License.
               </artifactItem>
               <artifactItem>
                 <groupId>net.tirasa.connid.bundles</groupId>
-                <artifactId>net.tirasa.connid.bundles.cmd</artifactId>
-                <version>${connid.cmd.version}</version>
-                <classifier>bundle</classifier>
-              </artifactItem>
-              <artifactItem>
-                <groupId>net.tirasa.connid.bundles</groupId>
                 <artifactId>net.tirasa.connid.bundles.kafka</artifactId>
                 <version>${connid.kafka.version}</version>
                 <classifier>bundle</classifier>
@@ -1804,7 +2161,7 @@ under the License.
         <plugin>
           <groupId>org.openapitools</groupId>
           <artifactId>openapi-generator-maven-plugin</artifactId>
-          <version>7.28.0</version>
+          <version>7.29.0</version>
         </plugin>
 
         <plugin>
@@ -1873,7 +2230,7 @@ under the License.
         <plugin>
           <groupId>org.apache.maven.plugins</groupId>
           <artifactId>maven-surefire-plugin</artifactId>
-          <version>3.6.1</version>
+          <version>3.7.0</version>
           <configuration>
             <redirectTestOutputToFile>true</redirectTestOutputToFile>
             <encoding>utf-8</encoding>
@@ -1883,7 +2240,7 @@ under the License.
         <plugin>
           <groupId>org.apache.maven.plugins</groupId>
           <artifactId>maven-failsafe-plugin</artifactId>
-          <version>3.6.1</version>
+          <version>3.7.0</version>
           <configuration>
             <redirectTestOutputToFile>true</redirectTestOutputToFile>
             <runOrder>alphabetical</runOrder>
@@ -1960,7 +2317,7 @@ under the License.
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-enforcer-plugin</artifactId>
-        <version>3.7.0</version>
+        <version>3.8.0</version>
         <executions>
           <execution>
             <id>default-cli</id>
@@ -1975,6 +2332,11 @@ under the License.
                 <requireMavenVersion>
                   <version>3.9.5</version>
                 </requireMavenVersion>
+                <banDynamicVersions>
+                  <allowSnapshots>true</allowSnapshots>
+                  <allowRangesWithIdenticalBounds>true</allowRangesWithIdenticalBounds>
+                  <excludeOptionals>true</excludeOptionals>
+                </banDynamicVersions>
               </rules>
             </configuration>
           </execution>
@@ -2305,6 +2667,13 @@ under the License.
             <groupId>org.cyclonedx</groupId>
             <artifactId>cyclonedx-maven-plugin</artifactId>
             <version>2.9.3</version>
+            <configuration>
+              <!-- javadoc jars are runtime dependencies, not part of the SBOM: keeping them out
+              makes the BOM independent from javadoc reproducibility -->
+              <excludeTypes>
+                <excludeType>javadoc</excludeType>
+              </excludeTypes>
+            </configuration>
             <executions>
               <execution>
                 <phase>package</phase>
@@ -2377,7 +2746,7 @@ under the License.
           <plugin>
             <groupId>org.asciidoctor</groupId>
             <artifactId>asciidoctor-maven-plugin</artifactId>
-            <version>3.2.0</version>
+            <version>3.3.0</version>
             <inherited>false</inherited>
             <dependencies>
               <dependency>

@@ -19,7 +19,6 @@
 package org.apache.syncope.client.enduser.pages;
 
 import java.util.List;
-import java.util.stream.Collectors;
 import org.apache.syncope.client.enduser.rest.AuthProfileRestClient;
 import org.apache.syncope.client.ui.commons.Constants;
 import org.apache.syncope.client.ui.commons.annotations.AMPage;
@@ -78,20 +77,6 @@ public class AuthProfile extends BaseReauthPage {
             @Override
             public void populateItem(final Item<ImpersonationAccount> item) {
                 item.add(new Label("impersonated", item.getModelObject().getImpersonated()));
-                item.add(new IndicatingOnConfirmAjaxLink<>(
-                        "impersonationAccountDelete", Constants.CONFIRM_DELETE, true) {
-
-                    private static final long serialVersionUID = 1632838687547839512L;
-
-                    @Override
-                    public void onClick(final AjaxRequestTarget target) {
-                        if (authProfile != null) {
-                            authProfile.getImpersonationAccounts().remove(item.getModelObject());
-                            restClient.update(authProfile);
-                            target.add(container);
-                        }
-                    }
-                });
             }
         };
         impersonationAccounts.setItemsPerPage(ROWS_PER_PAGE);
@@ -106,22 +91,7 @@ public class AuthProfile extends BaseReauthPage {
 
             @Override
             public void populateItem(final Item<GoogleMfaAuthToken> item) {
-                item.add(new Label("otp", item.getModelObject().getOtp()));
                 item.add(new Label("issueDate", item.getModelObject().getIssueDate()));
-                item.add(new IndicatingOnConfirmAjaxLink<>(
-                        "googleMfaAuthTokenDelete", Constants.CONFIRM_DELETE, true) {
-
-                    private static final long serialVersionUID = 1632838687547839512L;
-
-                    @Override
-                    public void onClick(final AjaxRequestTarget target) {
-                        if (authProfile != null) {
-                            authProfile.getGoogleMfaAuthTokens().remove(item.getModelObject());
-                            restClient.update(authProfile);
-                            target.add(container);
-                        }
-                    }
-                });
             }
         };
         googleMfaAuthTokens.setItemsPerPage(ROWS_PER_PAGE);
@@ -138,26 +108,8 @@ public class AuthProfile extends BaseReauthPage {
             public void populateItem(final Item<GoogleMfaAuthAccount> item) {
                 item.add(new Label("id", item.getModelObject().getId()));
                 item.add(new Label("name", item.getModelObject().getName()));
-                item.add(new Label("secretKey", item.getModelObject().getSecretKey()));
-                item.add(new Label("validationCode", item.getModelObject().getValidationCode()));
-                item.add(new Label("scratchCodes", item.getModelObject().getScratchCodes().stream().
-                        map(String::valueOf).collect(Collectors.joining(", "))));
                 item.add(new Label("registrationDate", item.getModelObject().getRegistrationDate()));
                 item.add(new Label("source", item.getModelObject().getSource()));
-                item.add(new IndicatingOnConfirmAjaxLink<>(
-                        "googleMfaAuthAccountDelete", Constants.CONFIRM_DELETE, true) {
-
-                    private static final long serialVersionUID = 1632838687547839512L;
-
-                    @Override
-                    public void onClick(final AjaxRequestTarget target) {
-                        if (authProfile != null) {
-                            authProfile.getGoogleMfaAuthAccounts().remove(item.getModelObject());
-                            restClient.update(authProfile);
-                            target.add(container);
-                        }
-                    }
-                });
             }
         };
         googleMfaAuthAccounts.setItemsPerPage(ROWS_PER_PAGE);
@@ -177,20 +129,6 @@ public class AuthProfile extends BaseReauthPage {
                 item.add(new Label("deviceFingerprint", item.getModelObject().getDeviceFingerprint()));
                 item.add(new Label("recordDate", item.getModelObject().getRecordDate()));
                 item.add(new Label("expirationDate", item.getModelObject().getExpirationDate()));
-                item.add(new IndicatingOnConfirmAjaxLink<>(
-                        "mfaTrustedDeviceDelete", Constants.CONFIRM_DELETE, true) {
-
-                    private static final long serialVersionUID = 1632838687547839512L;
-
-                    @Override
-                    public void onClick(final AjaxRequestTarget target) {
-                        if (authProfile != null) {
-                            authProfile.getMfaTrustedDevices().remove(item.getModelObject());
-                            restClient.update(authProfile);
-                            target.add(container);
-                        }
-                    }
-                });
             }
         };
         mfaTrustedDevices.setItemsPerPage(ROWS_PER_PAGE);
@@ -206,20 +144,6 @@ public class AuthProfile extends BaseReauthPage {
             @Override
             public void populateItem(final Item<WebAuthnDeviceCredential> item) {
                 item.add(new Label("identifier", item.getModelObject().getIdentifier()));
-                item.add(new IndicatingOnConfirmAjaxLink<>(
-                        "webAuthnDeviceCredentialDelete", Constants.CONFIRM_DELETE, true) {
-
-                    private static final long serialVersionUID = 1632838687547839512L;
-
-                    @Override
-                    public void onClick(final AjaxRequestTarget target) {
-                        if (authProfile != null) {
-                            authProfile.getWebAuthnDeviceCredentials().remove(item.getModelObject());
-                            restClient.update(authProfile);
-                            target.add(container);
-                        }
-                    }
-                });
             }
         };
         webAuthnDeviceCredentials.setItemsPerPage(ROWS_PER_PAGE);

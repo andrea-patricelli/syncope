@@ -30,6 +30,7 @@ import org.apache.syncope.common.lib.types.ResourceOperation;
 import org.apache.syncope.core.persistence.api.EncryptorManager;
 import org.apache.syncope.core.persistence.api.dao.GroupDAO;
 import org.apache.syncope.core.persistence.api.dao.RealmDAO;
+import org.apache.syncope.core.persistence.api.dao.RoleDAO;
 import org.apache.syncope.core.persistence.api.dao.UserDAO;
 import org.apache.syncope.core.persistence.api.entity.EntityFactory;
 import org.apache.syncope.core.persistence.api.entity.user.User;
@@ -59,6 +60,7 @@ public class DefaultUserWorkflowAdapter extends AbstractUserWorkflowAdapter {
             final UserDAO userDAO,
             final RealmDAO realmDAO,
             final GroupDAO groupDAO,
+            final RoleDAO roleDAO,
             final EntityFactory entityFactory,
             final SecurityProperties securityProperties,
             final RuleProvider ruleProvider,
@@ -72,6 +74,7 @@ public class DefaultUserWorkflowAdapter extends AbstractUserWorkflowAdapter {
                 userDAO,
                 realmDAO,
                 groupDAO,
+                roleDAO,
                 entityFactory,
                 securityProperties,
                 ruleProvider,
@@ -240,7 +243,7 @@ public class DefaultUserWorkflowAdapter extends AbstractUserWorkflowAdapter {
     protected UserWorkflowResult<Pair<UserUR, Boolean>> doConfirmPasswordReset(
             final User user, final String token, final String password, final String updater, final String context) {
 
-        if (!user.checkToken(token)) {
+        if (user.getToken() == null || !user.checkToken(token)) {
             throw new WorkflowException(new IllegalArgumentException("Wrong token: " + token + " for " + user));
         }
 

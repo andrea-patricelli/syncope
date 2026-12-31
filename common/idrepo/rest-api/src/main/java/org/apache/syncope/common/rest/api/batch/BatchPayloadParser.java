@@ -44,7 +44,7 @@ public final class BatchPayloadParser {
 
     private static final Pattern PATTERN_LAST_CRLF = Pattern.compile("(.*)\\r\\n\\s*", Pattern.DOTALL);
 
-    private static final Pattern PATTERN_HEADER_LINE = Pattern.compile("((?:\\w|[!#$%\\&'*+\\-.^`|~])+):\\s?(.*)\\s*");
+    private static final Pattern PATTERN_HEADER_LINE = Pattern.compile("((?:\\w|[!#$%\\&'*+\\-.^`|~])+):\\s?(.*+)\\s*");
 
     private static final Pattern PATTERN_BLANK_LINE = Pattern.compile("\\s*\r?\n\\s*");
 
@@ -185,10 +185,11 @@ public final class BatchPayloadParser {
     public static <T extends BatchItem> List<T> parse(
             final InputStream in,
             final MediaType multipartMixed,
-            final T template) throws IOException {
+            final T template,
+            final BatchPayloadLimits limits) throws IOException {
 
         List<BatchPayloadLine> lines;
-        try (BatchPayloadLineReader lineReader = new BatchPayloadLineReader(in, multipartMixed)) {
+        try (BatchPayloadLineReader lineReader = new BatchPayloadLineReader(in, multipartMixed, limits)) {
             lines = lineReader.read();
         }
 

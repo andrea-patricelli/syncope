@@ -47,6 +47,7 @@ import org.apache.syncope.common.lib.to.UserTO;
 import org.apache.syncope.common.lib.types.AnyTypeKind;
 import org.apache.syncope.common.lib.types.CipherAlgorithm;
 import org.apache.syncope.common.lib.types.ClientExceptionType;
+import org.apache.syncope.common.lib.types.IdRepoEntitlement;
 import org.apache.syncope.common.lib.types.Mfa;
 import org.apache.syncope.common.lib.types.PatchOperation;
 import org.apache.syncope.common.lib.types.ResourceOperation;
@@ -77,6 +78,7 @@ import org.apache.syncope.core.persistence.api.entity.Role;
 import org.apache.syncope.core.persistence.api.entity.user.LinkedAccount;
 import org.apache.syncope.core.persistence.api.entity.user.SecurityQuestion;
 import org.apache.syncope.core.persistence.api.entity.user.User;
+import org.apache.syncope.core.persistence.api.utils.RealmUtils;
 import org.apache.syncope.core.provisioning.api.DerAttrHandler;
 import org.apache.syncope.core.provisioning.api.IntAttrNameParser;
 import org.apache.syncope.core.provisioning.api.MappingManager;
@@ -88,6 +90,8 @@ import org.apache.syncope.core.provisioning.api.jexl.JexlTools;
 import org.apache.syncope.core.provisioning.java.pushpull.OutboundMatcher;
 import org.apache.syncope.core.spring.security.AccessTokenManager;
 import org.apache.syncope.core.spring.security.AuthContextUtils;
+import org.apache.syncope.core.spring.security.DelegatedAdministrationException;
+import org.apache.syncope.core.spring.security.RoleAuthorizationUtils;
 import org.apache.syncope.core.spring.security.SecurityProperties;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -218,6 +222,15 @@ public class UserDataBinderImpl extends AnyDataBinder implements UserDataBinder 
         }
     }
 
+    protected void checkRoleAllowed(final Role role) {
+        if (!RoleAuthorizationUtils.isRoleAllowed(role, securityProperties.getAdminUser())) {
+            throw new DelegatedAdministrationException(
+                    role.getRealms().stream().map(Realm::getFullPath).toList().toString(),
+                    Role.class.getSimpleName(),
+                    role.getKey());
+        }
+    }
+
     protected void setCipherAlgorithm(final User user) {
         if (user.getCipherAlgorithm() == null) {
             user.setCipherAlgorithm(CipherAlgorithm.valueOf(confParamOps.get(AuthContextUtils.getDomain(),
@@ -237,17 +250,40 @@ public class UserDataBinderImpl extends AnyDataBinder implements UserDataBinder 
             return;
         }
 
+        Map<String, Set<String>> callerAuthorizations = AuthContextUtils.getAuthorizations();
         LinkedAccount account = user.getLinkedAccount(resource.getKey(), accountTO.getConnObjectKeyValue()).
-                map(LinkedAccount.class::cast).orElseGet(() -> {
-            LinkedAccount acct = entityFactory.newEntity(LinkedAccount.class);
-            acct.setOwner(user);
-            user.add(acct);
+                map(LinkedAccount.class::cast).
+                orElseGet(() -> {
+                    // user.getLinkedAccount() only searches this user's accounts: an existing linked account
+                    // with the same resource and connObjectKeyValue may belong to a different user
+                    userDAO.findLinkedAccount(resource, accountTO.getConnObjectKeyValue()).ifPresent(existing -> {
+                        User owner = existing.getOwner();
+                        if (owner != null
+                                && owner != user
+                                && !Objects.equals(owner.getKey(), user.getKey())
+                                && !securityProperties.getAdminUser().equals(AuthContextUtils.getUsername())) {
 
-            acct.setConnObjectKeyValue(accountTO.getConnObjectKeyValue());
-            acct.setResource(resource);
+                            String ownerRealm = owner.getRealm().getFullPath();
+                            Set<String> authRealms = RealmUtils.getEffective(
+                                    callerAuthorizations.getOrDefault(IdRepoEntitlement.USER_UPDATE, Set.of()),
+                                    ownerRealm);
+                            userDAO.securityChecks(
+                                    authRealms,
+                                    owner.getKey(),
+                                    ownerRealm,
+                                    userDAO.findAllGroupKeys(owner));
+                        }
+                    });
 
-            return acct;
-        });
+                    LinkedAccount acct = entityFactory.newEntity(LinkedAccount.class);
+                    acct.setOwner(user);
+                    user.add(acct);
+
+                    acct.setConnObjectKeyValue(accountTO.getConnObjectKeyValue());
+                    acct.setResource(resource);
+
+                    return acct;
+                });
 
         account.setUsername(accountTO.getUsername());
         if (StringUtils.isBlank(accountTO.getPassword())) {
@@ -307,7 +343,12 @@ public class UserDataBinderImpl extends AnyDataBinder implements UserDataBinder 
 
         // roles
         userCR.getRoles().forEach(roleKey -> roleDAO.findById(roleKey).ifPresentOrElse(
-                user::add,
+                role -> {
+                    if (!securityProperties.getAnonymousUser().equals(AuthContextUtils.getUsername())) {
+                        checkRoleAllowed(role);
+                    }
+                    user.add(role);
+                },
                 () -> LOG.warn("Ignoring unknown role with id {}", roleKey)));
 
         // realm
@@ -364,6 +405,7 @@ public class UserDataBinderImpl extends AnyDataBinder implements UserDataBinder 
         // password
         String password = null;
         MutableBoolean passwordChanged = new MutableBoolean(false);
+        boolean passwordPropagation = false;
         Set<String> changePwdRes = new HashSet<>();
         if (userUR.getPassword() != null) {
             if (userUR.getPassword().getOperation() == PatchOperation.DELETE) {
@@ -382,9 +424,7 @@ public class UserDataBinderImpl extends AnyDataBinder implements UserDataBinder 
                 changePwdRes.addAll(userUR.getPassword().getResources());
             }
 
-            if (!changePwdRes.isEmpty()) {
-                propByRes.addAll(ResourceOperation.UPDATE, userUR.getPassword().getResources());
-            }
+            passwordPropagation = !changePwdRes.isEmpty();
         }
         if (passwordChanged.isTrue()) {
             accessTokenManager.invalidate(user.getUsername());
@@ -431,6 +471,9 @@ public class UserDataBinderImpl extends AnyDataBinder implements UserDataBinder 
         for (StringPatchItem patch : userUR.getRoles()) {
             roleDAO.findById(patch.getValue()).ifPresentOrElse(
                     role -> {
+                        if (!securityProperties.getAnonymousUser().equals(AuthContextUtils.getUsername())) {
+                            checkRoleAllowed(role);
+                        }
                         switch (patch.getOperation()) {
                             case ADD_REPLACE:
                                 user.add(role);
@@ -474,6 +517,19 @@ public class UserDataBinderImpl extends AnyDataBinder implements UserDataBinder 
                 propByRes,
                 anyUtils,
                 scce);
+
+        // ensure password is propagated only to resources actually assigned to the user
+        if (userUR.getPassword() != null) {
+            Set<String> assignedResources = new HashSet<>();
+            userDAO.findAllResources(user).forEach(resource -> assignedResources.add(resource.getKey()));
+
+            userUR.getPassword().getResources().retainAll(assignedResources);
+            changePwdRes.retainAll(assignedResources);
+
+            if (passwordPropagation) {
+                propByRes.addAll(ResourceOperation.UPDATE, userUR.getPassword().getResources());
+            }
+        }
 
         // linked accounts
         userUR.getLinkedAccounts().stream().filter(patch -> patch.getLinkedAccountTO() != null).forEach(patch -> {

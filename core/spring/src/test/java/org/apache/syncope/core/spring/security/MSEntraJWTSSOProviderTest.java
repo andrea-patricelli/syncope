@@ -19,7 +19,6 @@
 package org.apache.syncope.core.spring.security;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
@@ -33,6 +32,7 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.Date;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import javax.cache.CacheManager;
@@ -54,6 +54,8 @@ public class MSEntraJWTSSOProviderTest {
     private static final String APP_ID = "test-app-id";
 
     private static final String AUTH_USERNAME = "auth-username";
+
+    private static final String ISSUER = "https://sts.windows.net/" + TENANT_ID + "/";
 
     @Mock
     private CacheManager cacheManager;
@@ -98,7 +100,7 @@ public class MSEntraJWTSSOProviderTest {
         Instant expiration = now.plus(1, ChronoUnit.HOURS);
 
         JWTClaimsSet payload = new JWTClaimsSet.Builder()
-                .issuer(TENANT_ID)
+                .issuer(ISSUER)
                 .audience(APP_ID)
                 .issueTime(Date.from(issued))
                 .notBeforeTime(Date.from(notBefore))
@@ -118,11 +120,33 @@ public class MSEntraJWTSSOProviderTest {
         when(userDAO.findByUsername(anyString())).thenAnswer(ic -> Optional.of(user));
 
         JWTClaimsSet payload = new JWTClaimsSet.Builder()
-                .issuer(TENANT_ID)
+                .issuer(ISSUER)
                 .audience(APP_ID)
                 .build();
 
-        assertThrows(Exception.class, () -> provider.resolve(payload).orElseThrow());
+        assertTrue(provider.resolve(payload).isEmpty());
+    }
+
+    @Test
+    void resolveMissingAudience() {
+        MSEntraJWTSSOProvider provider = new MSEntraJWTSSOProvider(
+                userDAO, authDataAccessor, TENANT_ID, APP_ID, AUTH_USERNAME, Duration.ofMinutes(5), verifier());
+
+        when(userDAO.findByUsername(anyString())).thenAnswer(ic -> Optional.of(user));
+
+        Instant now = OffsetDateTime.now(ZoneOffset.UTC).toInstant();
+        Instant issued = now.minus(1, ChronoUnit.MINUTES);
+        Instant notBefore = now.minus(1, ChronoUnit.SECONDS);
+        Instant expiration = now.plus(59, ChronoUnit.MINUTES);
+
+        JWTClaimsSet payload = new JWTClaimsSet.Builder()
+                .issuer(ISSUER)
+                .issueTime(Date.from(issued))
+                .notBeforeTime(Date.from(notBefore))
+                .expirationTime(Date.from(expiration))
+                .build();
+
+        assertTrue(provider.resolve(payload).isEmpty());
     }
 
     @Test
@@ -138,7 +162,7 @@ public class MSEntraJWTSSOProviderTest {
         Instant expiration = now.plus(59, ChronoUnit.MINUTES);
 
         JWTClaimsSet payload = new JWTClaimsSet.Builder()
-                .issuer(TENANT_ID)
+                .issuer(ISSUER)
                 .audience(APP_ID)
                 .issueTime(Date.from(issued))
                 .notBeforeTime(Date.from(notBefore))
@@ -161,14 +185,14 @@ public class MSEntraJWTSSOProviderTest {
         Instant expiration = now.plus(59, ChronoUnit.MINUTES);
 
         JWTClaimsSet payload = new JWTClaimsSet.Builder()
-                .issuer(TENANT_ID)
+                .issuer(ISSUER)
                 .audience("wrong-audience-claim")
                 .issueTime(Date.from(issued))
                 .notBeforeTime(Date.from(notBefore))
                 .expirationTime(Date.from(expiration))
                 .build();
 
-        assertTrue(provider.resolve(payload).orElseThrow().authorities().isEmpty());
+        assertTrue(provider.resolve(payload).isEmpty());
     }
 
     @Test
@@ -184,14 +208,14 @@ public class MSEntraJWTSSOProviderTest {
         Instant expiration = now.plus(1, ChronoUnit.HOURS);
 
         JWTClaimsSet payload = new JWTClaimsSet.Builder()
-                .issuer(TENANT_ID)
+                .issuer(ISSUER)
                 .audience(APP_ID)
                 .issueTime(Date.from(issued))
                 .notBeforeTime(Date.from(notBefore))
                 .expirationTime(Date.from(expiration))
                 .build();
 
-        assertTrue(provider.resolve(payload).orElseThrow().authorities().isEmpty());
+        assertTrue(provider.resolve(payload).isEmpty());
     }
 
     @Test
@@ -210,7 +234,7 @@ public class MSEntraJWTSSOProviderTest {
         Instant expiration = now.plus(1, ChronoUnit.HOURS);
 
         JWTClaimsSet payload = new JWTClaimsSet.Builder()
-                .issuer(TENANT_ID)
+                .issuer(ISSUER)
                 .audience(APP_ID)
                 .issueTime(Date.from(issued))
                 .notBeforeTime(Date.from(notBefore))
@@ -233,14 +257,14 @@ public class MSEntraJWTSSOProviderTest {
         Instant expiration = now.plus(1, ChronoUnit.HOURS);
 
         JWTClaimsSet payload = new JWTClaimsSet.Builder()
-                .issuer(TENANT_ID)
+                .issuer(ISSUER)
                 .audience(APP_ID)
                 .issueTime(Date.from(issued))
                 .notBeforeTime(Date.from(notBefore))
                 .expirationTime(Date.from(expiration))
                 .build();
 
-        assertTrue(provider.resolve(payload).orElseThrow().authorities().isEmpty());
+        assertTrue(provider.resolve(payload).isEmpty());
     }
 
     @Test
@@ -259,7 +283,7 @@ public class MSEntraJWTSSOProviderTest {
         Instant expiration = now.plus(1, ChronoUnit.HOURS);
 
         JWTClaimsSet payload = new JWTClaimsSet.Builder()
-                .issuer(TENANT_ID)
+                .issuer(ISSUER)
                 .audience(APP_ID)
                 .issueTime(Date.from(issued))
                 .notBeforeTime(Date.from(notBefore))
@@ -282,14 +306,14 @@ public class MSEntraJWTSSOProviderTest {
         Instant expiration = now.minus(6, ChronoUnit.MINUTES);
 
         JWTClaimsSet payload = new JWTClaimsSet.Builder()
-                .issuer(TENANT_ID)
+                .issuer(ISSUER)
                 .audience(APP_ID)
                 .issueTime(Date.from(issued))
                 .notBeforeTime(Date.from(notBefore))
                 .expirationTime(Date.from(expiration))
                 .build();
 
-        assertTrue(provider.resolve(payload).orElseThrow().authorities().isEmpty());
+        assertTrue(provider.resolve(payload).isEmpty());
     }
 
     @Test
@@ -308,7 +332,7 @@ public class MSEntraJWTSSOProviderTest {
         Instant expiration = now.minus(4, ChronoUnit.MINUTES);
 
         JWTClaimsSet payload = new JWTClaimsSet.Builder()
-                .issuer(TENANT_ID)
+                .issuer(ISSUER)
                 .audience(APP_ID)
                 .issueTime(Date.from(issued))
                 .notBeforeTime(Date.from(notBefore))
@@ -316,5 +340,93 @@ public class MSEntraJWTSSOProviderTest {
                 .build();
 
         assertEquals(1, provider.resolve(payload).orElseThrow().authorities().size());
+    }
+
+    @Test
+    void resolveWrongIssuer() {
+        MSEntraJWTSSOProvider provider = new MSEntraJWTSSOProvider(
+                userDAO, authDataAccessor, TENANT_ID, APP_ID, AUTH_USERNAME, Duration.ofMinutes(5), verifier());
+
+        Instant now = OffsetDateTime.now(ZoneOffset.UTC).toInstant();
+        JWTClaimsSet payload = new JWTClaimsSet.Builder()
+                .issuer("https://sts.windows.net/other-tenant-id/")
+                .audience(APP_ID)
+                .issueTime(Date.from(now.minus(1, ChronoUnit.MINUTES)))
+                .notBeforeTime(Date.from(now.minus(1, ChronoUnit.SECONDS)))
+                .expirationTime(Date.from(now.plus(59, ChronoUnit.MINUTES)))
+                .build();
+
+        assertTrue(provider.resolve(payload).isEmpty());
+    }
+
+    @Test
+    void resolveMissingIssuer() {
+        MSEntraJWTSSOProvider provider = new MSEntraJWTSSOProvider(
+                userDAO, authDataAccessor, TENANT_ID, APP_ID, AUTH_USERNAME, Duration.ofMinutes(5), verifier());
+
+        Instant now = OffsetDateTime.now(ZoneOffset.UTC).toInstant();
+        JWTClaimsSet payload = new JWTClaimsSet.Builder()
+                .audience(APP_ID)
+                .issueTime(Date.from(now.minus(1, ChronoUnit.MINUTES)))
+                .notBeforeTime(Date.from(now.minus(1, ChronoUnit.SECONDS)))
+                .expirationTime(Date.from(now.plus(59, ChronoUnit.MINUTES)))
+                .build();
+
+        assertTrue(provider.resolve(payload).isEmpty());
+    }
+
+    @Test
+    void resolveRequiredRolesAndScopes() {
+        MSEntraJWTSSOProvider provider = new MSEntraJWTSSOProvider(
+                userDAO, authDataAccessor, TENANT_ID, APP_ID, AUTH_USERNAME, Duration.ofMinutes(5), verifier(),
+                Set.of("Syncope.Admin"), Set.of("syncope.read", "syncope.write"));
+
+        when(userDAO.findByUsername(anyString())).thenAnswer(ic -> Optional.of(user));
+        when(authDataAccessor.getAuthorities(AUTH_USERNAME, null)).
+                thenReturn(Set.of(mock(SyncopeGrantedAuthority.class)));
+        when(user.getUsername()).thenReturn(AUTH_USERNAME);
+
+        Instant now = OffsetDateTime.now(ZoneOffset.UTC).toInstant();
+        JWTClaimsSet payload = new JWTClaimsSet.Builder()
+                .issuer(ISSUER)
+                .audience(APP_ID)
+                .claim("roles", List.of("Syncope.Admin", "Other"))
+                .claim("scp", "syncope.read syncope.write")
+                .issueTime(Date.from(now.minus(1, ChronoUnit.MINUTES)))
+                .notBeforeTime(Date.from(now.minus(1, ChronoUnit.SECONDS)))
+                .expirationTime(Date.from(now.plus(59, ChronoUnit.MINUTES)))
+                .build();
+
+        assertEquals(1, provider.resolve(payload).orElseThrow().authorities().size());
+    }
+
+    @Test
+    void resolveMissingRequiredRoleOrScope() {
+        MSEntraJWTSSOProvider provider = new MSEntraJWTSSOProvider(
+                userDAO, authDataAccessor, TENANT_ID, APP_ID, AUTH_USERNAME, Duration.ofMinutes(5), verifier(),
+                Set.of("Syncope.Admin"), Set.of("syncope.read", "syncope.write"));
+
+        Instant now = OffsetDateTime.now(ZoneOffset.UTC).toInstant();
+        JWTClaimsSet missingRole = new JWTClaimsSet.Builder()
+                .issuer(ISSUER)
+                .audience(APP_ID)
+                .claim("roles", List.of("Other"))
+                .claim("scp", "syncope.read syncope.write")
+                .issueTime(Date.from(now.minus(1, ChronoUnit.MINUTES)))
+                .notBeforeTime(Date.from(now.minus(1, ChronoUnit.SECONDS)))
+                .expirationTime(Date.from(now.plus(59, ChronoUnit.MINUTES)))
+                .build();
+        assertTrue(provider.resolve(missingRole).isEmpty());
+
+        JWTClaimsSet missingScope = new JWTClaimsSet.Builder()
+                .issuer(ISSUER)
+                .audience(APP_ID)
+                .claim("roles", List.of("Syncope.Admin"))
+                .claim("scp", "syncope.read")
+                .issueTime(Date.from(now.minus(1, ChronoUnit.MINUTES)))
+                .notBeforeTime(Date.from(now.minus(1, ChronoUnit.SECONDS)))
+                .expirationTime(Date.from(now.plus(59, ChronoUnit.MINUTES)))
+                .build();
+        assertTrue(provider.resolve(missingScope).isEmpty());
     }
 }
