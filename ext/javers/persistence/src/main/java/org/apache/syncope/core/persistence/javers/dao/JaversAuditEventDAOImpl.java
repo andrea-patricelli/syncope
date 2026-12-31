@@ -46,6 +46,7 @@ import org.javers.core.diff.changetype.PropertyChange;
 import org.javers.core.diff.changetype.PropertyChangeType;
 import org.javers.core.diff.changetype.ValueChange;
 import org.javers.core.diff.changetype.container.CollectionChange;
+import org.javers.core.metamodel.object.CdoSnapshot;
 import org.javers.repository.jql.QueryBuilder;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -73,10 +74,18 @@ public class JaversAuditEventDAOImpl implements JaversAuditEventDAO {
             final Class<T> clazz) {
         Javers javers = javersDomainLocator.getBean(AuthContextUtils.getDomain(), Javers.class);
 
+        long total = javers.getLatestSnapshot(entityKey, clazz).map(CdoSnapshot::getVersion).orElse(0L);
+        long offset = pageable.getOffset();
+        if (offset >= total) {
+            return new SyncopePage<>(List.of(), pageable, total);
+        }
+
+        // JaVers 7.9 limits the stream before applying JQL skip.
         List<ShadowTO<T>> result = javers.findShadowsAndStream(QueryBuilder.byInstanceId(entityKey, clazz)
-                        .limit(pageable.getPageSize())
-                        .skip(pageable.getPageNumber() * pageable.getPageSize())
+                        .limit(Math.toIntExact(Math.addExact(offset, pageable.getPageSize())))
                         .build())
+                .skip(offset)
+                .limit(pageable.getPageSize())
                 .map(shadow -> new ShadowTO.Builder<T>(shadow.getCdoSnapshot().getGlobalId().value()).version(
                                 shadow.getCdoSnapshot().getVersion())
                         .type(shadow.getCdoSnapshot().getType().name())
@@ -88,7 +97,7 @@ public class JaversAuditEventDAOImpl implements JaversAuditEventDAO {
                         .additionalInfo(shadow.getCommitMetadata().getProperties())
                         .build())
                 .toList();
-        return new SyncopePage<>(result, pageable, result.size());
+        return new SyncopePage<>(result, pageable, total);
     }
 
     @Override

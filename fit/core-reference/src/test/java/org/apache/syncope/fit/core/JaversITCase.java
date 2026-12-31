@@ -23,6 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
@@ -625,6 +626,16 @@ public class JaversITCase extends AbstractITCase {
                 .findFirst();
         assertTrue(shadowCommit6.isPresent());
         assertEquals("admin", shadowCommit6.get().getWho());
+
+        PagedResult<ShadowTO<UserTO>> firstPage = JAVERS_AUDIT_USER_SERVICE.shadows(userKey, 1, 2);
+        assertUserShadowPage(firstPage, 1, true, false, 6L, 5L);
+        assertEquals("TERMINAL", firstPage.getResult().getFirst().getType());
+        assertUserShadowPage(JAVERS_AUDIT_USER_SERVICE.shadows(userKey, 2, 2), 2, true, true, 4L, 3L);
+        assertUserShadowPage(JAVERS_AUDIT_USER_SERVICE.shadows(userKey, 3, 2), 3, false, true, 2L, 1L);
+        assertUserShadowPage(JAVERS_AUDIT_USER_SERVICE.shadows(userKey, 4, 2), 4, false, true);
+
+        assertUserShadowPage(JAVERS_AUDIT_USER_SERVICE.shadows(userKey, 1, 4), 1, true, false, 6L, 5L, 4L, 3L);
+        assertUserShadowPage(JAVERS_AUDIT_USER_SERVICE.shadows(userKey, 2, 4), 2, false, true, 2L, 1L);
     }
 
     @Test
@@ -718,6 +729,8 @@ public class JaversITCase extends AbstractITCase {
                 ADMIN_CLIENT.getService(JaversAuditUserService.class).shadows(TWO_USER_KEY, 1, 25);
         assertEquals(0, masterShadows.getTotalCount());
         assertTrue(masterShadows.getResult().isEmpty());
+        assertNull(masterShadows.getNext());
+        assertNull(masterShadows.getPrev());
     }
 
     @Test
@@ -1085,6 +1098,20 @@ public class JaversITCase extends AbstractITCase {
                     }
                 },
                 JaversITCase::cleanUpRuntimeDomain);
+    }
+
+    private static void assertUserShadowPage(
+            final PagedResult<ShadowTO<UserTO>> result,
+            final int page,
+            final boolean hasNext,
+            final boolean hasPrev,
+            final Long... versions) {
+
+        assertEquals(page, result.getPage());
+        assertEquals(6, result.getTotalCount());
+        assertEquals(List.of(versions), result.getResult().stream().map(ShadowTO::getVersion).toList());
+        assertEquals(hasNext, result.getNext() != null);
+        assertEquals(hasPrev, result.getPrev() != null);
     }
 
     private static void cleanUpRuntimeDomain() {

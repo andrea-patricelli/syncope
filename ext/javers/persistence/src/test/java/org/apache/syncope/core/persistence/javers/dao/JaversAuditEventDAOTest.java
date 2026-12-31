@@ -23,6 +23,9 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.time.LocalDateTime;
@@ -33,9 +36,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.IntFunction;
 import org.apache.syncope.common.lib.Attr;
 import org.apache.syncope.common.lib.SyncopeConstants;
 import org.apache.syncope.common.lib.to.AnyObjectTO;
+import org.apache.syncope.common.lib.to.AnyTO;
 import org.apache.syncope.common.lib.to.ChangesByCommitTO;
 import org.apache.syncope.common.lib.to.GroupTO;
 import org.apache.syncope.common.lib.to.ShadowTO;
@@ -57,6 +62,7 @@ import org.javers.core.diff.changetype.container.ValueRemoved;
 import org.javers.core.metamodel.object.CdoSnapshot;
 import org.javers.core.metamodel.object.GlobalId;
 import org.javers.core.metamodel.object.SnapshotType;
+import org.javers.repository.api.QueryParams;
 import org.javers.repository.jql.JqlQuery;
 import org.javers.shadow.Shadow;
 import org.junit.jupiter.api.BeforeEach;
@@ -68,6 +74,7 @@ import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.test.util.ReflectionTestUtils;
 
 @ExtendWith(MockitoExtension.class)
 public class JaversAuditEventDAOTest {
@@ -93,16 +100,22 @@ public class JaversAuditEventDAOTest {
         user01.setKey(UUID.randomUUID().toString());
         user01.setUsername("testuser");
 
-        List<Shadow<UserTO>> shadows0To100 = generateUserShadows(user01, 0, 100);
-        List<Shadow<UserTO>> shadows100To200 = generateUserShadows(user01, 100, 190);
-
-        when(javers.findShadowsAndStream(ArgumentMatchers.any(JqlQuery.class))).thenAnswer(ic -> shadows0To100.stream())
-                .thenAnswer(ic -> shadows100To200.stream());
+        stubShadowHistory(user01.getKey(), UserTO.class, user01.getUsername(), i -> {
+            UserTO revision = new UserTO();
+            revision.setKey(user01.getKey());
+            revision.setUsername(user01.getUsername() + "_v" + i);
+            return revision;
+        });
 
         // first page
         Page<ShadowTO<UserTO>> events0To100 =
                 auditEventDAO.searchForShadows(user01.getKey(), null, null, PageRequest.of(0, 100), UserTO.class);
-        assertEquals(100, events0To100.getTotalElements());
+        assertEquals(100, events0To100.getNumberOfElements());
+        assertEquals(190, events0To100.getTotalElements());
+        assertEquals(190L, events0To100.getContent().getFirst().getVersion());
+        assertEquals(user01.getKey(), events0To100.getContent().getFirst().getKey());
+        assertEquals("UPDATE", events0To100.getContent().getFirst().getType());
+        assertEquals(Map.of("source", "test"), events0To100.getContent().getFirst().getAdditionalInfo());
         assertTrue(events0To100.getContent()
                 .getFirst()
                 .getWhen()
@@ -114,8 +127,28 @@ public class JaversAuditEventDAOTest {
         // second page
         Page<ShadowTO<UserTO>> events100To200 =
                 auditEventDAO.searchForShadows(user01.getKey(), null, null, PageRequest.of(1, 100), UserTO.class);
-        assertEquals(90, events100To200.getTotalElements());
+        assertEquals(90, events100To200.getNumberOfElements());
+        assertEquals(190, events100To200.getTotalElements());
+        assertEquals(90L, events100To200.getContent().getFirst().getVersion());
         assertEquals("testuser_v185", events100To200.getContent().get(85).getAnyTO().getUsername());
+
+        Page<ShadowTO<UserTO>> beyondLast =
+                auditEventDAO.searchForShadows(user01.getKey(), null, null, PageRequest.of(2, 100), UserTO.class);
+        assertTrue(beyondLast.isEmpty());
+        assertEquals(190, beyondLast.getTotalElements());
+        verify(javers, times(2)).findShadowsAndStream(ArgumentMatchers.any(JqlQuery.class));
+    }
+
+    @Test
+    public void searchForShadowsWithoutSnapshots() {
+        String key = UUID.randomUUID().toString();
+        when(javers.getLatestSnapshot(key, UserTO.class)).thenReturn(Optional.empty());
+
+        Page<ShadowTO<UserTO>> page =
+                auditEventDAO.searchForShadows(key, null, null, PageRequest.of(0, 100), UserTO.class);
+        assertTrue(page.isEmpty());
+        assertEquals(0, page.getTotalElements());
+        verify(javers, never()).findShadowsAndStream(ArgumentMatchers.any(JqlQuery.class));
     }
 
     @Test
@@ -184,16 +217,18 @@ public class JaversAuditEventDAOTest {
         group01.setKey(UUID.randomUUID().toString());
         group01.setName("testgrp");
 
-        List<Shadow<GroupTO>> shadows0To100 = generateGroupShadows(group01, 0, 100);
-        List<Shadow<GroupTO>> shadows100To200 = generateGroupShadows(group01, 100, 190);
-
-        when(javers.findShadowsAndStream(ArgumentMatchers.any(JqlQuery.class))).thenAnswer(ic -> shadows0To100.stream())
-                .thenAnswer(ic -> shadows100To200.stream());
+        stubShadowHistory(group01.getKey(), GroupTO.class, group01.getName(), i -> {
+            GroupTO revision = new GroupTO();
+            revision.setKey(group01.getKey());
+            revision.setName(group01.getName() + "_v" + i);
+            return revision;
+        });
 
         // first page
         Page<ShadowTO<GroupTO>> events0To100 =
                 auditEventDAO.searchForShadows(group01.getKey(), null, null, PageRequest.of(0, 100), GroupTO.class);
-        assertEquals(100, events0To100.getTotalElements());
+        assertEquals(100, events0To100.getNumberOfElements());
+        assertEquals(190, events0To100.getTotalElements());
         assertTrue(events0To100.getContent()
                 .getFirst()
                 .getWhen()
@@ -205,7 +240,9 @@ public class JaversAuditEventDAOTest {
         // second page
         Page<ShadowTO<GroupTO>> events100To200 =
                 auditEventDAO.searchForShadows(group01.getKey(), null, null, PageRequest.of(1, 100), GroupTO.class);
-        assertEquals(90, events100To200.getTotalElements());
+        assertEquals(90, events100To200.getNumberOfElements());
+        assertEquals(190, events100To200.getTotalElements());
+        assertEquals(90L, events100To200.getContent().getFirst().getVersion());
         assertEquals("testgrp_v185", events100To200.getContent().get(85).getAnyTO().getName());
     }
 
@@ -215,17 +252,19 @@ public class JaversAuditEventDAOTest {
         anyObject01.setKey(UUID.randomUUID().toString());
         anyObject01.setName("testanyobject");
 
-        List<Shadow<AnyObjectTO>> shadows0To100 = generateAnyObjectShadows(anyObject01, 0, 100);
-        List<Shadow<AnyObjectTO>> shadows100To200 = generateAnyObjectShadows(anyObject01, 100, 190);
-
-        when(javers.findShadowsAndStream(ArgumentMatchers.any(JqlQuery.class))).thenAnswer(ic -> shadows0To100.stream())
-                .thenAnswer(ic -> shadows100To200.stream());
+        stubShadowHistory(anyObject01.getKey(), AnyObjectTO.class, anyObject01.getName(), i -> {
+            AnyObjectTO revision = new AnyObjectTO();
+            revision.setKey(anyObject01.getKey());
+            revision.setName(anyObject01.getName() + "_v" + i);
+            return revision;
+        });
 
         // first page
         Page<ShadowTO<AnyObjectTO>> events0To100 =
                 auditEventDAO.searchForShadows(anyObject01.getKey(), null, null, PageRequest.of(0, 100),
                         AnyObjectTO.class);
-        assertEquals(100, events0To100.getTotalElements());
+        assertEquals(100, events0To100.getNumberOfElements());
+        assertEquals(190, events0To100.getTotalElements());
         assertTrue(events0To100.getContent()
                 .getFirst()
                 .getWhen()
@@ -238,33 +277,45 @@ public class JaversAuditEventDAOTest {
         Page<ShadowTO<AnyObjectTO>> events100To200 =
                 auditEventDAO.searchForShadows(anyObject01.getKey(), null, null, PageRequest.of(1, 100),
                         AnyObjectTO.class);
-        assertEquals(90, events100To200.getTotalElements());
+        assertEquals(90, events100To200.getNumberOfElements());
+        assertEquals(190, events100To200.getTotalElements());
+        assertEquals(90L, events100To200.getContent().getFirst().getVersion());
         assertEquals("testanyobject_v185", events100To200.getContent().get(85).getAnyTO().getName());
     }
 
-    private List<Shadow<UserTO>> generateUserShadows(final UserTO user01, final int start, final int end) {
-        List<Shadow<UserTO>> shadows = new ArrayList<>();
-        for (int i = start; i < end; i++) {
-            UserTO userVersion = new UserTO();
-            userVersion.setKey(user01.getKey());
-            userVersion.setUsername("testuser_v" + i);
-            Shadow mockShadow = mock(Shadow.class);
-            when(mockShadow.get()).thenReturn(userVersion);
+    private <T extends AnyTO> void stubShadowHistory(
+            final String key,
+            final Class<T> clazz,
+            final String name,
+            final IntFunction<T> revisionAtIndex) {
+
+        int revisionCount = 190;
+        List<Shadow<?>> shadows = new ArrayList<>();
+        for (int i = 0; i < revisionCount; i++) {
+            Shadow<T> mockShadow = mock();
+            when(mockShadow.get()).thenReturn(revisionAtIndex.apply(i));
             CdoSnapshot snapshot = mock(CdoSnapshot.class);
             GlobalId globalId = mock(GlobalId.class);
-            when(globalId.value()).thenReturn(UUID.randomUUID().toString());
+            when(globalId.value()).thenReturn(key);
             when(snapshot.getGlobalId()).thenReturn(globalId);
-            SnapshotType snapshotType = mock(SnapshotType.class);
-            when(snapshot.getType()).thenReturn(snapshotType);
-            when(snapshotType.name()).thenReturn(UserTO.class.getSimpleName());
+            when(snapshot.getVersion()).thenReturn((long) revisionCount - i);
+            when(snapshot.getType()).thenReturn(i == revisionCount - 1 ? SnapshotType.INITIAL : SnapshotType.UPDATE);
             when(mockShadow.getCdoSnapshot()).thenReturn(snapshot);
             shadows.add(mockShadow);
-            CommitMetadata commitMetadata = Mockito.mock(CommitMetadata.class);
+            CommitMetadata commitMetadata = mock(CommitMetadata.class);
             when(commitMetadata.getCommitDate()).thenReturn(LocalDateTime.now());
-            when(commitMetadata.getAuthor()).thenReturn("admin_of_" + userVersion.getUsername());
+            when(commitMetadata.getAuthor()).thenReturn("admin_of_" + name + "_v" + i);
+            when(commitMetadata.getProperties()).thenReturn(Map.of("source", "test"));
             when(mockShadow.getCommitMetadata()).thenReturn(commitMetadata);
         }
-        return shadows;
+
+        CdoSnapshot latest = shadows.getFirst().getCdoSnapshot();
+        when(javers.getLatestSnapshot(key, clazz)).thenReturn(Optional.of(latest));
+        when(javers.findShadowsAndStream(ArgumentMatchers.any(JqlQuery.class))).thenAnswer(invocation -> {
+            JqlQuery query = invocation.getArgument(0);
+            QueryParams params = ReflectionTestUtils.invokeMethod(query, "getQueryParams");
+            return shadows.stream().limit(params.limit()).skip(params.skip());
+        });
     }
 
     private Changes generateUserChanges(final UserTO user01) {
@@ -299,59 +350,6 @@ public class JaversAuditEventDAOTest {
 
         when(mockChanges.groupByCommit()).thenReturn(changesByCommitList);
         return mockChanges;
-    }
-
-    private List<Shadow<GroupTO>> generateGroupShadows(final GroupTO grp, final int start, final int end) {
-        List<Shadow<GroupTO>> shadows = new ArrayList<>();
-        for (int i = start; i < end; i++) {
-            GroupTO grpVersion = new GroupTO();
-            grpVersion.setKey(grp.getKey());
-            grpVersion.setName("testgrp_v" + i);
-            Shadow mockShadow = mock(Shadow.class);
-            when(mockShadow.get()).thenReturn(grpVersion);
-            CdoSnapshot snapshot = mock(CdoSnapshot.class);
-            GlobalId globalId = mock(GlobalId.class);
-            when(globalId.value()).thenReturn(UUID.randomUUID().toString());
-            when(snapshot.getGlobalId()).thenReturn(globalId);
-            SnapshotType snapshotType = mock(SnapshotType.class);
-            when(snapshot.getType()).thenReturn(snapshotType);
-            when(snapshotType.name()).thenReturn(GroupTO.class.getSimpleName());
-            when(mockShadow.getCdoSnapshot()).thenReturn(snapshot);
-            shadows.add(mockShadow);
-            CommitMetadata commitMetadata = Mockito.mock(CommitMetadata.class);
-            when(commitMetadata.getCommitDate()).thenReturn(LocalDateTime.now());
-            when(commitMetadata.getAuthor()).thenReturn("admin_of_" + grpVersion.getName());
-            when(mockShadow.getCommitMetadata()).thenReturn(commitMetadata);
-        }
-        return shadows;
-    }
-
-    private List<Shadow<AnyObjectTO>> generateAnyObjectShadows(
-            final AnyObjectTO anyObject,
-            final int start,
-            final int end) {
-        List<Shadow<AnyObjectTO>> shadows = new ArrayList<>();
-        for (int i = start; i < end; i++) {
-            AnyObjectTO anyObjectVersion = new AnyObjectTO();
-            anyObjectVersion.setKey(anyObject.getKey());
-            anyObjectVersion.setName("testanyobject_v" + i);
-            Shadow mockShadow = mock(Shadow.class);
-            when(mockShadow.get()).thenReturn(anyObjectVersion);
-            CdoSnapshot snapshot = mock(CdoSnapshot.class);
-            GlobalId globalId = mock(GlobalId.class);
-            when(globalId.value()).thenReturn(UUID.randomUUID().toString());
-            when(snapshot.getGlobalId()).thenReturn(globalId);
-            SnapshotType snapshotType = mock(SnapshotType.class);
-            when(snapshot.getType()).thenReturn(snapshotType);
-            when(snapshotType.name()).thenReturn(AnyObjectTO.class.getSimpleName());
-            when(mockShadow.getCdoSnapshot()).thenReturn(snapshot);
-            shadows.add(mockShadow);
-            CommitMetadata commitMetadata = Mockito.mock(CommitMetadata.class);
-            when(commitMetadata.getCommitDate()).thenReturn(LocalDateTime.now());
-            when(commitMetadata.getAuthor()).thenReturn("admin_of_" + anyObjectVersion.getName());
-            when(mockShadow.getCommitMetadata()).thenReturn(commitMetadata);
-        }
-        return shadows;
     }
 
     private PropertyChange createPropertyChange(
