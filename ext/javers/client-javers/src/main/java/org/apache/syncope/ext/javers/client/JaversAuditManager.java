@@ -21,6 +21,7 @@ package org.apache.syncope.ext.javers.client;
 import org.apache.syncope.common.lib.to.AnyObjectTO;
 import org.apache.syncope.common.lib.to.GroupTO;
 import org.apache.syncope.common.lib.to.UserTO;
+import org.apache.syncope.core.persistence.api.entity.Any;
 import org.apache.syncope.core.persistence.api.entity.Entity;
 import org.apache.syncope.core.persistence.api.entity.anyobject.AnyObject;
 import org.apache.syncope.core.persistence.api.entity.group.Group;
@@ -69,6 +70,10 @@ public class JaversAuditManager {
             propagation = Propagation.REQUIRES_NEW
     )
     public void entity(final EntityLifecycleEvent<? extends Entity> event) {
+        if (!(event.getEntity() instanceof Any)) {
+            return;
+        }
+
         Javers javers = javersDomainLocator.getBean(AuthContextUtils.getDomain(), Javers.class);
 
         LOG.info("About to audit {} for {}", event.getType().name(), event.getEntity());

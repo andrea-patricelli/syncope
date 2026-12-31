@@ -20,6 +20,8 @@ package org.apache.syncope.core.persistence.javers.dao;
 
 import static org.mockito.Mockito.mock;
 
+import javax.cache.CacheManager;
+import javax.cache.Caching;
 import org.apache.syncope.common.keymaster.client.api.ConfParamOps;
 import org.apache.syncope.common.keymaster.client.api.DomainOps;
 import org.apache.syncope.common.keymaster.client.api.model.JPADomain;
@@ -35,6 +37,7 @@ import org.apache.syncope.core.persistence.jpa.StartupDomainLoader;
 import org.apache.syncope.core.provisioning.api.ImplementationLookup;
 import org.apache.syncope.core.provisioning.api.notification.NotificationManager;
 import org.apache.syncope.core.provisioning.java.ProvisioningContext;
+import org.apache.syncope.core.spring.security.AuthDataAccessor;
 import org.apache.syncope.core.spring.security.SecurityContext;
 import org.apache.syncope.core.workflow.java.WorkflowContext;
 import org.springframework.context.ConfigurableApplicationContext;
@@ -79,6 +82,16 @@ public class JaversTestContext {
         return new DummyDomainOps(domainRegistry);
     }
 
+    @Bean
+    public AuthDataAccessor authDataAccessor() {
+        return mock(AuthDataAccessor.class);
+    }
+    
+    @Bean
+    public CacheManager cacheManager() {
+        return Caching.getCachingProvider().getCacheManager();
+    }
+    
     @Bean
     public NotificationManager notificationManager() {
         return mock(NotificationManager.class);
